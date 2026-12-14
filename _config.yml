@@ -27,7 +27,10 @@ defaults:
 exclude:
   - Gemfile
   - Gemfile.lock
-  - vendor
+  - vendor/bundle
   - .bundle
   - .superpowers
+  - .impeccable
+  - node_modules
+  - tests
   - README.md

@@ -1,16 +1,18 @@
 ---
-layout: default
+layout: scene
 ---
-<main class="pt-32 pb-8">
-  <div class="max-w-3xl mx-auto px-4 sm:px-6">
-    <section class="mb-14">
-      <h1 class="text-4xl sm:text-6xl font-bold mb-5"><span class="gradient-text">Ray Tham</span></h1>
-      <p class="text-lg sm:text-xl text-text-secondary">Full-stack developer at Foqcus. I build web apps and the systems behind them.</p>
-    </section>
-
-    <h2 class="font-mono text-sm text-text-muted uppercase tracking-wider mb-6">Projects</h2>
-    <div class="flex flex-col gap-6">
-      {% for post in site.posts %}{% include post-card.html post=post %}{% endfor %}
-    </div>
+<section id="fallback">
+  <header class="fb-head">
+    <h1>Ray Tham</h1>
+    <p>Full-stack developer at Foqcus. I build web apps and the systems behind them.</p>
+    <nav class="fb-nav">
+      <a href="/resume.html">Resume</a>
+      <a href="https://github.com/rayy1218" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="/contact.html">Contact</a>
+    </nav>
+  </header>
+  <h2 class="fb-label">Projects</h2>
+  <div class="fb-list">
+    {% for post in site.posts %}{% include post-card.html post=post %}{% endfor %}
   </div>
-</main>
+</section>

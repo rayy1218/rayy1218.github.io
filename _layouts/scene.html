@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ site.title }}</title>
+  <meta name="description" content="{{ page.summary | default: site.description | strip_newlines | escape }}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/desk.css">
+  <link rel="stylesheet" href="/css/desk-panel.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/three.module.js",
+      "three/addons/": "/vendor/three/addons/"
+    }
+  }
+  </script>
+  <script type="module" src="/js/desk/main.js"></script>
+</head>
+<body class="desk-body">
+  <main id="desk">
+    <div id="login"></div>
+    <div id="clock" aria-hidden="true"></div>
+    <div id="welcome"></div>
+    <div id="scene"></div>
+    <aside id="panel"></aside>
+    <nav id="dock"></nav>
+    <div id="windows"></div>
+    {{ content }}
+  </main>
+</body>
+</html>
