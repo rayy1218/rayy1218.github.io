@@ -22,7 +22,8 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
   const dots = Array.from(root.querySelectorAll('.login-dot'));
   const prompt = part('prompt');
   const bar = part('bar');
-  const status = part('status'); // lives outside #login so announcements survive the hide
+  const status = part('status'); // inside the dialog: the 'Ready' note is announced while it is shown
+  const alertEl = part('alert') ?? status; // outside the dialog: a failure note must survive the dialog hiding
   const timeEl = part('time');
   const dateEl = part('date');
   let store = storage;
@@ -98,7 +99,7 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
     // No gesture: hide the login and let the fallback listing show. Never calls onUnlock.
     setFailed() {
       if (!shown) return;
-      if (status) status.textContent = 'The 3D desk could not load. Showing the plain list instead.';
+      if (alertEl) alertEl.textContent = 'The 3D desk could not load. Showing the plain list instead.';
       teardown();
       hideNow();
     },

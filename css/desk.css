@@ -95,7 +95,7 @@ html.desk-on #login {
 #login .login-prompt[hidden] { display: none; }
 #login .login-prompt:hover { border-color: var(--lamp); }
 #login .login-prompt:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
-#desk > .login-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.login-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @keyframes login-pulse { 50% { opacity: 0.55; } }
 
 /* ---- Clock widget (top-left) and welcome text (centre-top), shown once logged in on the desk ---- */
@@ -125,4 +125,123 @@ html.desk-login #clock, html.desk-login #welcome { opacity: 0; visibility: hidde
   #login .login-dot { transition: none; }
   #login .login-dot.on { transform: none; }
   #login .login-prompt { animation: none; }
+}
+
+/* ---- Dock (bottom) ---- */
+#dock, #windows { display: none; }
+html.desk-on #dock { display: flex; }
+html.desk-on #windows { display: block; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#dock {
+  position: fixed; z-index: 30; left: 50%; bottom: 1.25rem; transform: translateX(-50%);
+  align-items: center; gap: 0.25rem; padding: 0.4rem; max-width: calc(100vw - 1rem);
+  border-radius: 1rem; background: rgba(8, 12, 24, 0.62); border: 1px solid rgba(127, 180, 255, 0.18);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0.6rem 2rem rgba(0, 0, 0, 0.45), 0 0 1.5rem rgba(255, 178, 92, 0.06);
+}
+html.desk-login #dock { opacity: 0; visibility: hidden; }
+.dock-btn {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.85rem;
+  border: 0; border-radius: 0.65rem; background: transparent; color: #cdd8f0; cursor: pointer;
+  font: 500 0.85rem var(--font); text-decoration: none; white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.dock-btn:hover { background: rgba(127, 180, 255, 0.14); color: #fff3df; }
+.dock-btn:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
+.dock-btn[aria-pressed="true"] { color: var(--text-3); }
+.dock-slash { display: none; }
+.dock-mute.is-muted .dock-slash { display: inline; }
+.dock-mute.is-muted .dock-waves { display: none; }
+@media (max-width: 767px) {
+  #dock { bottom: 0.6rem; gap: 0; padding: 0.3rem; }
+  .dock-btn { padding: 0 0.55rem; font-size: 0.8rem; }
+  .dock-btn[data-dock="eject"] span { display: none; }
+}
+
+/* ---- Windows over the scene (original chrome, night palette) ---- */
+#windows { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+.win {
+  position: absolute; left: 50%; top: 5.5rem; transform: translate(-50%, 0.5rem);
+  width: min(46rem, calc(100vw - 2rem)); max-height: calc(100vh - 11rem); max-height: calc(100dvh - 11rem);
+  display: flex; flex-direction: column; pointer-events: auto; opacity: 0; outline: none;
+  background: linear-gradient(180deg, #101830, #090e1e);
+  border: 1px solid rgba(127, 180, 255, 0.22); border-radius: 0.9rem; overflow: hidden;
+  box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 178, 92, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.win.in { opacity: 1; transform: translate(-50%, 0); }
+.win.out { opacity: 0; pointer-events: none; }
+.win-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex: none;
+  padding: 0.6rem 0.6rem 0.6rem 1.1rem; border-bottom: 1px solid rgba(127, 180, 255, 0.16);
+  background: #14203f;
+}
+.win-title { margin: 0; font: 500 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--lamp); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.win-close {
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; padding: 0; cursor: pointer;
+  color: #cdd8f0; background: transparent; border: 1px solid rgba(127, 180, 255, 0.25); border-radius: 0.5rem;
+}
+.win-close:hover { color: #fff3df; border-color: var(--lamp); background: rgba(255, 178, 92, 0.1); }
+.win-close:focus-visible, .win-body:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem 1.75rem; }
+.win-note { margin: 0; color: var(--text-2); font: 400 0.95rem var(--mono); }
+.win-note a { color: var(--lamp); }
+
+/* Post / page text inside a window: the standalone pages' prose, restated for the night palette. */
+.win-prose { color: #d6def2; font: 400 1rem/1.7 var(--font); overflow-wrap: anywhere; }
+.win-prose > * + * { margin-top: 1rem; }
+.win-prose h1, .win-prose h2, .win-prose h3, .win-prose h4 { color: #fff3df; line-height: 1.25; margin-bottom: 0; font-weight: 600; }
+.win-prose h1 { font-size: 1.6rem; }
+.win-prose h2 { font-size: 1.35rem; margin-top: 2rem; }
+.win-prose h3 { font-size: 1.1rem; margin-top: 1.5rem; }
+.win-prose a { color: var(--window); text-underline-offset: 3px; }
+.win-prose a:hover { color: var(--lamp); }
+.win-prose a:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; border-radius: 2px; }
+.win-prose ul, .win-prose ol { padding-left: 1.4rem; }
+.win-prose li + li { margin-top: 0.4rem; }
+.win-prose li::marker { color: var(--lamp); }
+.win-prose code { font: 400 0.875em var(--mono); padding: 0.1em 0.35em; border-radius: 0.3rem; background: rgba(127, 180, 255, 0.12); }
+.win-prose pre { overflow-x: auto; padding: 1rem; border-radius: 0.6rem; background: rgba(0, 0, 0, 0.4); border: 1px solid rgba(127, 180, 255, 0.14); }
+.win-prose pre code { padding: 0; background: none; }
+.win-prose img { max-width: 100%; height: auto; border-radius: 0.5rem; }
+.win-prose blockquote { margin-left: 0; padding-left: 1rem; border-left: 3px solid rgba(255, 178, 92, 0.5); color: var(--text-2); }
+.win-prose table { border-collapse: collapse; display: block; overflow-x: auto; }
+.win-prose th, .win-prose td { padding: 0.4rem 0.75rem; border: 1px solid rgba(127, 180, 255, 0.18); text-align: left; }
+.win-prose hr { border: 0; border-top: 1px solid rgba(127, 180, 255, 0.18); }
+
+/* Contact and Resume come from Tailwind pages; give the few classes they use a small night-palette treatment. */
+.win-prose .text-center { text-align: center; }
+.win-prose .gradient-text { color: var(--lamp); }
+.win-prose .grid { display: grid; gap: 1rem; }
+@media (min-width: 640px) { .win-prose .md\:grid-cols-3 { grid-template-columns: repeat(3, 1fr); } }
+.win-prose .flex { display: flex; }
+.win-prose .flex-wrap { flex-wrap: wrap; }
+.win-prose .justify-center { justify-content: center; }
+.win-prose .gap-2 { gap: 0.5rem; } .win-prose .gap-3 { gap: 0.75rem; } .win-prose .gap-4 { gap: 1rem; }
+.win-prose .glass-card, .win-prose .contact-card, .win-prose .timeline-item .glass-card {
+  display: block; padding: 1.1rem; border-radius: 0.7rem; text-decoration: none; color: inherit;
+  background: rgba(127, 180, 255, 0.06); border: 1px solid rgba(127, 180, 255, 0.16);
+}
+.win-prose .contact-card { text-align: center; }
+.win-prose .contact-card:hover { border-color: var(--lamp); }
+.win-prose .contact-card-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin: 0 auto 0.6rem; color: var(--lamp); }
+.win-prose .contact-card-icon:not(:has(svg)) { display: none; }
+.win-prose .tech-tag { font: 400 0.75rem var(--mono); padding: 0.15rem 0.6rem; border-radius: 999px; background: rgba(255, 178, 92, 0.1); color: var(--lamp); }
+.win-prose .text-neon-cyan, .win-prose .text-neon-purple, .win-prose .text-neon-pink { color: var(--window); }
+.win-prose .text-text-secondary, .win-prose .text-text-muted { color: var(--text-2); }
+.win-prose .font-mono { font-family: var(--mono); }
+.win-prose .text-sm { font-size: 0.875rem; }
+.win-prose .btn-primary-gradient, .win-prose .btn-outline {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.55rem 1rem; border-radius: 0.5rem; text-decoration: none;
+  color: #fff3df; border: 1px solid rgba(255, 178, 92, 0.5);
+}
+.win-prose section { margin-top: 2rem; }
+.win-prose .timeline-item { margin-top: 1rem; }
+
+@media (max-width: 767px) {
+  .win { top: 4.25rem; width: calc(100vw - 1rem); max-height: calc(100vh - 8rem); max-height: calc(100dvh - 8rem); }
+  .win-body { padding: 1rem 1rem 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .win { transition: opacity 0.2s linear; transform: translate(-50%, 0); }
 }

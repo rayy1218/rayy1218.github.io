@@ -20,7 +20,7 @@
         if (!d) c.add('desk-login');
         else if ('WebGL2RenderingContext' in window) c.add('desk-on');
       }
-      setTimeout(function () { if (!window.__desk) { c.remove('desk-login'); c.remove('desk-on'); } }, 8000);
+      setTimeout(function () { if (!window.__desk) { window.__deskGaveUp = true; c.remove('desk-login'); c.remove('desk-on'); } }, 8000);
     })();
   </script>
   <script type="importmap">
@@ -45,9 +45,10 @@
           <span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span>
         </div>
         <button type="button" class="login-prompt" data-login="prompt" hidden>press Enter or click to log in</button>
+        <p class="login-status" data-login="status" role="status" aria-live="polite"></p>
       </div>
     </div>
-    <p class="login-status" data-login="status" role="status" aria-live="polite"></p>
+    <p class="login-status" data-login="alert" role="status" aria-live="polite"></p>
     <script>
       (function () { var n = new Date(), t = document.querySelector('[data-login="time"]'), e = document.querySelector('[data-login="date"]');
         try { t.textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -57,7 +58,14 @@
     <div id="welcome"><p class="welcome-title">Welcome</p><p class="welcome-sub">hope my work strikes a chord with you</p></div>
     <div id="scene"></div>
     <aside id="panel"></aside>
-    <nav id="dock"></nav>
+    <nav id="dock" aria-label="Desk">
+      <button type="button" class="dock-btn" data-dock="eject" aria-label="Eject tape"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.5 13.5 9h-11zM3 11h10v2H3z" fill="currentColor"/></svg><span>Eject</span></button>
+      <button type="button" class="dock-btn" data-dock="about">About</button>
+      <button type="button" class="dock-btn" data-dock="contact">Contact</button>
+      <button type="button" class="dock-btn" data-dock="resume">Resume</button>
+      <a class="dock-btn" data-dock="github" href="https://github.com/rayy1218" target="_blank" rel="noopener noreferrer">GitHub<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M4 2h6v6M10 2 2.5 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="sr-only"> (opens in a new tab)</span></a>
+      <button type="button" class="dock-btn dock-mute" data-dock="mute" aria-pressed="false" aria-label="Sound on, turn off"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 6h3l4-3v10l-4-3H2z" fill="currentColor"/><path class="dock-waves" d="M11 5.5a3.5 3.5 0 0 1 0 5M12.7 3.7a6 6 0 0 1 0 8.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="dock-slash" d="M3 13 13 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </nav>
     <div id="windows"></div>
     {{ content }}
   </main>
