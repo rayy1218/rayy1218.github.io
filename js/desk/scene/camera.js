@@ -26,12 +26,12 @@ export function createCamera({ reducedMotion, coarse = false }) {
   const cur = { x: 0, y: 0 };
   const max = MathUtils.degToRad(CAMERA.maxParallaxDeg);
   const parallax = !reducedMotion && !coarse; // touch drags would sway the view while scrolling
-  let shift = 0, dolly = 0;
+  let shift = 0, dolly = 0, dollyScale = 1;
   const tmpP = new Vector3(), tmpT = new Vector3();
 
   function pose() {
-    tmpP.copy(CAMERA.position).addScaledVector(CAMERA.dolly.position, dolly); tmpP.x += shift;
-    tmpT.copy(CAMERA.target).addScaledVector(CAMERA.dolly.target, dolly); tmpT.x += shift;
+    tmpP.copy(CAMERA.position).addScaledVector(CAMERA.dolly.position, dolly * dollyScale); tmpP.x += shift;
+    tmpT.copy(CAMERA.target).addScaledVector(CAMERA.dolly.target, dolly * dollyScale); tmpT.x += shift;
     camera.position.copy(tmpP);
     camera.lookAt(tmpT);
     base.copy(camera.quaternion);
@@ -43,6 +43,7 @@ export function createCamera({ reducedMotion, coarse = false }) {
     camera.fov = Math.min(CAMERA.maxFov, MathUtils.radToDeg(2 * Math.atan(t * widen)));
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
+    dollyScale = Math.min(1, aspect / CAMERA.refAspect); // narrow screens keep the shelf in view: the dolly shrinks with the aspect
     shift = CAMERA.shelfShiftX * Math.min(1, Math.max(0, (CAMERA.refAspect - aspect) / CAMERA.refAspect) * 2);
     pose();
   }

@@ -18,7 +18,7 @@ import {
 import { woodTextures, plasterTextures, cityGlowTexture } from './textures.js';
 
 export const LAYOUT = {
-  window: { x0: -0.95, x1: 0.2, y0: 1.18, y1: 2.1 },
+  window: { x0: -0.95, x1: 0.2, y0: 1.23, y1: 2.1 },
   desk: { y: 0.74, depth: 1.5, halfWidth: 0.8 },
   shelf: { x0: -0.44, x1: 0.16, y: 1.0, depth: 0.12, thickness: 0.025, rowPitch: 0.1 },
   deck: { x: -0.14, z: 0.18 },
@@ -192,7 +192,7 @@ export function buildRoom(ctx) {
   moon.castShadow = true;
   moon.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   Object.assign(moon.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 10 });
-  moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.01; moon.shadow.radius = 9; moon.shadow.blurSamples = 16;
+  moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.01; moon.shadow.radius = 9;
   root.add(moon, moon.target);
   const ceiling = box(6, 0.05, 3, new MeshStandardMaterial({ color: 0x0a0c12 })); // out of frame; shadow only matters
   ceiling.position.set(0, 3, 1.5);

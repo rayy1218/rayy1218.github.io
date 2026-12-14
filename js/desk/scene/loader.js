@@ -5,14 +5,14 @@
 //                 one already loaded. eject() resolves when the cassette is back at its exact home transform. Calls queue up (a promise chain),
 //                 so calling them twice in quick succession can never corrupt state. `loaded` reports the INTENDED state (the slug of the last
 //                 insert that was asked for, null after an eject), `busy` is true while anything is moving or queued.
-//   Normal motion: ~1 s (flight.js): lift out of the slot, swing down in front of the deck, slide in over the open tray, door closes, reels
-//                 spin up; ctx.rig.setDolly() eases 0 -> 1 on insert and back on eject (the dolly stays at 1 while loaded). Eject = the same
+//   Normal motion: ~1 s (flight.js): the door tilts out, the cassette lifts straight out of its slot, swings over and is lowered bottom edge first
+//                 into the door's holder, the door closes carrying it in, reels spin up; ctx.rig.setDolly() eases 0 -> 1 on insert and back on eject (the dolly stays at 1 while loaded). Eject = the same
 //                 timeline backwards.
 //   ctx.motionScale (default 1) slows the motion for screenshots/debugging (e.g. 0.05); ctx is reachable as #scene.__deskCtx.
 //   Reduced motion: no flight, no dolly: the cassette fades out of the shelf and into the deck (2 x 140 ms), the door stays shut, reels stay still.
 import { Matrix4, Vector3, Quaternion } from 'three';
-import { tween, createTimeline, linear, easeInOutCubic, clamp01 } from './tween.js';
-import { FLIGHT, cassettePose, doorFactor, dollyFactor } from './flight.js';
+import { tween, linear } from './tween.js';
+import { FLIGHT, flightPose } from './flight.js';
 import { DECK } from './deck.js';
 
 const FADE_S = 0.14;
@@ -73,21 +73,13 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
 
   // One flight: t runs 0 -> total (insert) or total -> 0 (eject, `reverse`).
   async function fly(c, start, reverse) {
-    const stage = [DECK.staging.x, DECK.staging.y, DECK.staging.z], slot = [DECK.slot.x, DECK.slot.y, DECK.slot.z];
-    const s0 = start.p.toArray(), qId = new Quaternion(), qTmp = new Quaternion(), qBump = new Quaternion(), ax = new Vector3(1, 0, 0);
-    const tl = createTimeline([
-      { at: 0, duration: FLIGHT.total, ease: linear, update: (k) => {
-        const t = k * FLIGHT.total;
-        const { pos, arc } = cassettePose(t, s0, stage, slot);
-        c.position.set(pos[0], pos[1], pos[2]);
-        qTmp.copy(start.q).slerp(qId, arc);
-        qBump.setFromAxisAngle(ax, -FLIGHT.tilt * Math.sin(Math.PI * arc));
-        c.quaternion.copy(qTmp).multiply(qBump);
-        deck.setDoor(doorFactor(t) * DECK.door.open);
-        ctx.rig.setDolly(dollyFactor(t));
-      } },
-    ]);
-    await run({ from: reverse ? FLIGHT.total : 0, to: reverse ? 0 : FLIGHT.total, duration: FLIGHT.total, ease: linear, onUpdate: (t) => tl.seek(t / FLIGHT.total) });
+    const pose = flightPose(0, start);
+    await run({ from: reverse ? FLIGHT.total : 0, to: reverse ? 0 : FLIGHT.total, duration: FLIGHT.total, ease: linear, onUpdate: (t) => {
+      flightPose(t, start, pose);
+      c.position.copy(pose.position); c.quaternion.copy(pose.quaternion);
+      deck.setDoor(pose.door);
+      ctx.rig.setDolly(pose.dolly);
+    } });
   }
 
   async function fade(c, mid) {
@@ -96,6 +88,19 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
     mid();
     await run({ from: 0, to: 1, duration: FADE_S, ease: linear, onUpdate: (a) => f.set(a) });
     f.restore();
+  }
+  // Reduced motion, one tape replaces another: ONE fade cycle (the old one out, both swapped, the new one in).
+  async function fadeSwap(oldSlug, newSlug) {
+    const oldC = ctx.shelf.cassettes.get(oldSlug), newC = ctx.shelf.cassettes.get(newSlug);
+    const fo = fadable(oldC);
+    current = newSlug;
+    await run({ from: 1, to: 0, duration: FADE_S, ease: linear, onUpdate: (a) => fo.set(a) });
+    deck.setLoaded(null); ctx.shelf.returnHome(oldSlug); fo.restore();
+    deck.setLoaded(newC); deck.restNeedles();
+    const fn = fadable(newC); fn.set(0);
+    await run({ from: 0, to: 1, duration: FADE_S, ease: linear, onUpdate: (a) => fn.set(a) });
+    fn.restore();
+    ctx.invalidateShadows();
   }
 
   async function doInsert(slug) {
@@ -124,7 +129,9 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
     } else {
       deck.setLoaded(null); deck.group.attach(c); // out of the "loaded" state first (stops the spin), still at the slot pose
       c.position.set(DECK.slot.x, DECK.slot.y, DECK.slot.z); c.quaternion.identity();
+      deck.pressEject(true);
       await fly(c, homeInDeck(slug), true);
+      deck.pressEject(false);
       if (disposed) return;
       deck.setDoor(0); ctx.rig.setDolly(0);
       ctx.shelf.returnHome(slug);                 // the exact home transform, not an approximation
@@ -133,23 +140,32 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
     ctx.invalidateShadows();
   }
 
-  const enqueue = (fn) => {
+  // Every queued job reconciles the deck with the LATEST intent when it starts, so superseded calls (insert a, insert b, insert a) become no-ops.
+  async function reconcile() {
+    const target = intended;
+    if (current && current !== target) {
+      if (reducedMotion && target && ctx.shelf.cassettes.has(target)) { await fadeSwap(current, target); return; }
+      await doEject();
+    }
+    if (target && current !== target) await doInsert(target);
+  }
+  const enqueue = () => {
     pending++;
-    const p = queue.then(() => (disposed ? undefined : fn())).finally(() => { pending--; });
+    const p = queue.then(() => (disposed ? undefined : reconcile())).finally(() => { pending--; });
     queue = p.catch(() => {});
     return p;
   };
 
   return {
     insert(slug) {
-      if (disposed || !ctx.shelf.cassettes.has(slug) || intended === slug) return intended === slug ? queue.then(() => {}) : Promise.resolve();
+      if (disposed || !ctx.shelf.cassettes.has(slug)) return Promise.resolve();
       intended = slug;
-      return enqueue(async () => { if (current && current !== slug) await doEject(); if (current !== slug) await doInsert(slug); });
+      return enqueue();
     },
     eject() {
       if (disposed) return Promise.resolve();
       intended = null;
-      return enqueue(async () => { if (current) await doEject(); });
+      return enqueue();
     },
     get loaded() { return intended; },
     get busy() { return pending > 0; },

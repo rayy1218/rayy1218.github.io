@@ -39,7 +39,7 @@ function fake({ reducedMotion = false } = {}) {
   };
   const deck = {
     group: deckGroup, door: { rotation: { x: 0 } }, set spin(v) { spin = v; }, get spin() { return spin; },
-    setDoor() {}, update() {}, restNeedles() {},
+    setDoor() {}, update() {}, restNeedles() {}, pressEject() {},
     get loadedGroup() { return loadedGroup; },
     setLoaded(c) { loadedGroup = c || null; if (c) { deckGroup.add(c); c.position.set(-0.112, 0.0455, 0.062); c.quaternion.identity(); } },
   };
@@ -80,6 +80,26 @@ test('loader: inserting the one already loaded is a no-op, a different one eject
   await l.insert('a'); await l.insert('a');
   assert.equal(f.deck.loadedGroup, f.cassettes.get('a'));
   await l.insert('b');
+  assert.equal(f.deck.loadedGroup, f.cassettes.get('b')); assert.ok(atHome(f, 'a'));
+  l.dispose(); f.dispose();
+});
+
+test('loader: superseded calls are no-ops (insert a, insert b, insert a only plays one insert)', async () => {
+  const f = fake(); const l = createLoader(f.ctx, f.deck, { timeScale: 25 });
+  const t0 = performance.now();
+  await Promise.all([l.insert('a'), l.insert('b'), l.insert('a')]);
+  assert.equal(f.deck.loadedGroup, f.cassettes.get('a')); assert.ok(atHome(f, 'b'));
+  assert.ok(performance.now() - t0 < 1000 / 25 * 1.8 + 150, 'only one flight should have played');
+  l.dispose(); f.dispose();
+});
+
+test('loader: reduced-motion swap of one tape for another is ONE fade cycle', async () => {
+  const f = fake({ reducedMotion: true }); const l = createLoader(f.ctx, f.deck, { timeScale: 25 });
+  await l.insert('a');
+  const t0 = performance.now();
+  await l.insert('b');
+  const ms = performance.now() - t0;
+  assert.ok(ms < 300 / 25 + 60, `swap took ${ms} ms`);
   assert.equal(f.deck.loadedGroup, f.cassettes.get('b')); assert.ok(atHome(f, 'a'));
   l.dispose(); f.dispose();
 });

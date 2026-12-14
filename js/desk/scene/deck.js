@@ -6,11 +6,13 @@
 //   open it flips forward and down into a horizontal tray), two backlit VU meters above six piano-key transport buttons, two knobs, headphone jack.
 //
 // API
-//   DECK                      the numbers (size, door, slot, staging)
+//   DECK                      the numbers (size, door, holder, slot)
 //   createDeck(quality) -> {
 //     group,                  THREE.Group to add to ctx.anchors.deck
 //     slotTransform,          Matrix4 (deck-local) of a LOADED cassette: identity rotation, centred behind the closed door
-//     stagingTransform,       Matrix4 (deck-local) of a cassette resting on the open tray in front of the door, ready to slide in
+//     door, holder            the door Group (hinge at the bottom of the opening, tilts OUTWARD up to DECK.door.open = 0.5 rad) and DECK.holder, the
+//                             cassette centre in DOOR-local space: the cassette rides in the door's holder and the closing door carries it into the well
+//     pressEject(bool)        depresses the STOP/EJECT key (the loader does it during eject)
 //     setDoor(angle),         0 = closed .. DECK.door.open = fully open (radians)
 //     setLoaded(group|null),  parents the cassette to the deck at the slot pose (or forgets it for null); presses the PLAY key
 //     loadedGroup,            getter, the cassette currently in the deck
@@ -20,8 +22,8 @@
 //   }
 // Only the power LED and the VU backlight are bright enough to bloom.
 import {
-  Group, Mesh, PointLight, BoxGeometry, CylinderGeometry, PlaneGeometry, ExtrudeGeometry, Shape, Path, Matrix4, Vector3, Quaternion,
-  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter, DoubleSide, BackSide, MathUtils,
+  Group, Mesh, BoxGeometry, CylinderGeometry, PlaneGeometry, ExtrudeGeometry, Shape, Path, Matrix4, Vector3, Quaternion,
+  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, LinearMipmapLinearFilter, DoubleSide, BackSide, AdditiveBlending, MathUtils,
 } from 'three';
 import { rng, woodTextures } from './textures.js';
 import { CASSETTE } from './cassette.js';
@@ -35,9 +37,9 @@ const PLATE_T = 0.01;
 export const DECK = {
   size: { w: W, h: H, d: D },
   plate: { w: PW, h: PH, y0: FOOT, front: FRONT },
-  door: { x: -0.112, y0: 0.0105, w: 0.12, h: 0.07, open: 1.5, z: FRONT - 0.003 },
-  slot: { x: -0.112, y: 0.0105 + 0.035, z: 0.062 },             // loaded cassette centre
-  staging: { x: -0.112, y: 0.0105 + 0.0035 + CASSETTE.h / 2 + 0.0005, z: 0.115 }, // on the open tray
+  door: { x: -0.112, y0: 0.0085, w: 0.12, h: 0.072, open: 0.5, z: FRONT - 0.003 },
+  holder: { y: 0.0375, z: -0.011 },                               // cassette centre in door-local space (door pivot = bottom edge of the opening)
+  slot: { x: -0.112, y: 0.0085 + 0.0375, z: FRONT - 0.003 - 0.011 }, // loaded cassette centre in deck space = hinge + holder
   keys: { y: 0.0245, x0: -0.04, pitch: 0.0215 },
 };
 
@@ -93,13 +95,13 @@ function printFaceplate(c, ppm) {
   c.strokeRect(X(d.x - d.w / 2 - 0.003), Y(d.y0 + d.h + 0.003), (d.w + 0.006) * ppm, (d.h + 0.006) * ppm);
   // left margin
   label('POWER', -0.1865, 0.0135, 0.0032);
+  label('COUNTER', -0.1865, 0.0455 - 0.0, 0.0022, { color: 'rgba(190,196,204,0.0)' });
   // key captions
-  const names = ['REW', 'PLAY', 'FF', 'STOP', 'PAUSE', 'REC'];
-  names.forEach((n, i) => label(n, DECK.keys.x0 + DECK.keys.pitch * i + 0.01025, 0.0395, 0.0033, { color: i === 5 ? 'rgba(235,110,100,0.9)' : dim }));
+  const names = ['REC', 'REW', 'PLAY', 'FF', 'STOP/EJECT', 'PAUSE'];
+  names.forEach((n, i) => label(n, DECK.keys.x0 + DECK.keys.pitch * i + 0.01025, 0.0395, n.length > 6 ? 0.0027 : 0.0033, { color: i === 0 ? 'rgba(235,110,100,0.9)' : dim }));
   line(DECK.keys.x0, 0.0435, DECK.keys.x0 + DECK.keys.pitch * 6 - 0.001, 0.0435, 'rgba(190,196,204,0.35)');
   // VU captions
   label('L', -0.0235, 0.0465, 0.0034, { color: ink }); label('R', 0.0365, 0.0465, 0.0034, { color: ink });
-  label('LEVEL  dB', 0.0265, 0.0465, 0.0030, { color: 'rgba(190,196,204,0.0)' });
   // knobs: tick rings + captions
   for (const [kx, name] of [[0.13, 'LEVEL'], [0.175, 'BALANCE']]) {
     for (let i = 0; i <= 10; i++) {
@@ -125,14 +127,46 @@ function keyAtlas() {
   g.fillStyle = '#0d0e10'; g.fillRect(0, 0, S * 6, S);
   const glyph = (i, f) => { g.save(); g.translate(i * S + S / 2, S / 2); f(g); g.restore(); };
   const tri = (x, dir, s = 20) => { g.beginPath(); g.moveTo(x - dir * s * 0.6, -s); g.lineTo(x + dir * s * 0.8, 0); g.lineTo(x - dir * s * 0.6, s); g.closePath(); g.fill(); };
-  g.fillStyle = '#c9cdd3';
-  glyph(0, () => { tri(-12, -1, 17); tri(14, -1, 17); });             // rewind
-  glyph(1, () => { tri(0, 1, 26); });                                   // play
-  glyph(2, () => { tri(-14, 1, 17); tri(12, 1, 17); });                // fast forward
-  glyph(3, () => { g.fillRect(-20, -20, 40, 40); });                    // stop
-  glyph(4, () => { g.fillRect(-20, -22, 14, 44); g.fillRect(6, -22, 14, 44); }); // pause
   g.fillStyle = '#e24a3f';
-  glyph(5, () => { g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fill(); });  // record
+  glyph(0, () => { g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fill(); });  // record
+  g.fillStyle = '#c9cdd3';
+  glyph(1, () => { tri(-12, -1, 17); tri(14, -1, 17); });             // rewind
+  glyph(2, () => { tri(0, 1, 26); });                                   // play
+  glyph(3, () => { tri(-14, 1, 17); tri(12, 1, 17); });                // fast forward
+  glyph(4, () => { g.beginPath(); g.moveTo(0, -26); g.lineTo(24, 4); g.lineTo(-24, 4); g.closePath(); g.fill(); g.fillRect(-24, 12, 48, 12); }); // eject (stop)
+  glyph(5, () => { g.fillRect(-20, -22, 14, 44); g.fillRect(6, -22, 14, 44); }); // pause
+  return tex(c, { aniso: 4 });
+}
+
+function counterTexture() {
+  const c = canvas(192, 64), g = c.getContext('2d');
+  const draw = (n) => {
+    g.fillStyle = '#0a0a0b'; g.fillRect(0, 0, 192, 64);
+    const digits = String(Math.floor(n) % 1000).padStart(3, '0');
+    g.font = '700 50px "JetBrains Mono", ui-monospace, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < 3; i++) { // little drum wheels: pale digits on dark with a seam between
+      g.fillStyle = '#e8e4d8'; g.fillText(digits[i], 32 + i * 64, 35);
+      g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(i * 64, 0, 2, 64);
+    }
+    const sh = g.createLinearGradient(0, 0, 0, 64); sh.addColorStop(0, 'rgba(0,0,0,0.55)'); sh.addColorStop(0.35, 'rgba(0,0,0,0)'); sh.addColorStop(0.65, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = sh; g.fillRect(0, 0, 192, 64);
+  };
+  draw(0);
+  const t = tex(c, { aniso: 4 });
+  return { texture: t, draw: (n) => { draw(n); t.needsUpdate = true; } };
+}
+
+// Door glass: smoked, with a printed inner border and a soft diagonal glare (alpha carries the tint).
+function glassTexture() {
+  const w = 512, h = 220, c = canvas(w, h), g = c.getContext('2d');
+  g.fillStyle = 'rgba(8,11,17,0.6)'; g.fillRect(0, 0, w, h);
+  const glare = g.createLinearGradient(0, 0, w, h);
+  glare.addColorStop(0.18, 'rgba(255,255,255,0)'); glare.addColorStop(0.3, 'rgba(210,225,255,0.16)'); glare.addColorStop(0.42, 'rgba(255,255,255,0)');
+  glare.addColorStop(0.62, 'rgba(210,225,255,0.07)'); glare.addColorStop(0.7, 'rgba(255,255,255,0)');
+  g.fillStyle = glare; g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(205,210,220,0.55)'; g.lineWidth = 3; g.strokeRect(10, 10, w - 20, h - 20);
+  g.fillStyle = 'rgba(205,210,220,0.5)'; g.font = '600 15px Inter, Arial, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
+  g.fillText('CASSETTE', w - 20, h - 18);
   return tex(c, { aniso: 4 });
 }
 
@@ -192,6 +226,8 @@ function doorFrameGeometry(w, h, t, b) {
   return g.translate(0, 0, -t / 2);
 }
 
+const bezelMat0 = () => new MeshStandardMaterial({ color: 0x08090b, roughness: 0.5, metalness: 0.5 });
+
 // ---------------------------------------------------------------- the deck
 export function createDeck(quality = 'high') {
   const high = quality === 'high';
@@ -228,23 +264,55 @@ export function createDeck(quality = 'high') {
   const d = DECK.door;
   const bay = add(new BoxGeometry(d.w, d.h, 0.04), bayMat, { cast: false, name: 'bay' });
   bay.position.set(d.x, d.y0 + d.h / 2, FRONT - PLATE_T - 0.019);
+  // Toothed (6-spline) spindles that reach the cassette hubs (cassette back face at z 0.065) and turn with the reels.
   const spindleMat = new MeshStandardMaterial({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.85 });
+  const spindles = [];
   for (const sx of [-0.0215, 0.0215]) {
-    const sp = add(new CylinderGeometry(0.0032, 0.0032, 0.014, 12).rotateX(Math.PI / 2), spindleMat, { cast: false, name: 'spindle' });
-    sp.position.set(d.x + sx, DECK.slot.y - 0.0035, 0.046);
+    const sg = new Group(); sg.position.set(d.x + sx, DECK.slot.y - 0.0035, 0.052); group.add(sg);
+    add(new CylinderGeometry(0.0033, 0.0033, 0.026, 6).rotateX(Math.PI / 2), spindleMat, { cast: false, name: 'spindle', parent: sg });
+    for (let i = 0; i < 6; i++) { // splines between the hex flats
+      const a = (i * Math.PI) / 3 + Math.PI / 6;
+      const tooth = add(new BoxGeometry(0.0009, 0.0009, 0.0262), spindleMat, { cast: false, name: 'spline', parent: sg });
+      tooth.position.set(Math.cos(a) * 0.0032, Math.sin(a) * 0.0032, 0); tooth.rotation.z = a;
+    }
+    spindles.push(sg);
   }
+  // Head block, erase head, capstan and pinch roller along the floor of the well (the cassette's bottom edge sits just above).
+  const chrome = new MeshStandardMaterial({ color: 0xb4b9c0, roughness: 0.25, metalness: 0.9 });
+  const rubber = new MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.8 });
+  const floorY = d.y0;
+  const hb = add(new BoxGeometry(0.016, 0.0045, 0.007), chrome, { cast: false, name: 'head' }); hb.position.set(d.x, floorY + 0.00225, 0.066);
+  const hgap = add(new BoxGeometry(0.0022, 0.0046, 0.0072), rubber, { cast: false, name: 'headGap' }); hgap.position.set(d.x, floorY + 0.00225, 0.066);
+  const eh = add(new BoxGeometry(0.0085, 0.0035, 0.006), chrome, { cast: false, name: 'eraseHead' }); eh.position.set(d.x - 0.0235, floorY + 0.00175, 0.066);
+  const cap = add(new CylinderGeometry(0.0015, 0.0015, 0.0055, 12), chrome, { cast: false, name: 'capstan' }); cap.position.set(d.x + 0.0215, floorY + 0.00275, 0.066);
+  const pinch = add(new CylinderGeometry(0.0042, 0.0042, 0.0048, 20), rubber, { cast: false, name: 'pinchRoller' }); pinch.position.set(d.x + 0.0315, floorY + 0.0024, 0.066);
+  const plate2 = add(new BoxGeometry(d.w - 0.004, 0.0012, 0.03), new MeshStandardMaterial({ color: 0x14161a, roughness: 0.5, metalness: 0.6 }), { cast: false, name: 'wellFloor' });
+  plate2.position.set(d.x, floorY + 0.0006, 0.056);
 
   // door: pivot at the bottom edge of the opening
   const door = new Group(); door.name = 'door';
   door.position.set(d.x, d.y0, d.z);
   group.add(door);
-  const frameMat = new MeshStandardMaterial({ color: 0x1b1d22, roughness: 0.4, metalness: 0.75 });
+  const frameMat = new MeshStandardMaterial({ color: 0x4a4f58, roughness: 0.38, metalness: 0.8 }); // lighter than the plate so the door edge separates from it
   add(doorFrameGeometry(d.w, d.h, 0.006, 0.0045), frameMat, { name: 'doorFrame', parent: door });
-  const smoked = std({ color: 0x0d1118, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.34, depthWrite: false, ...(high ? { clearcoat: 1, clearcoatRoughness: 0.05 } : {}) });
+  const smoked = std({ map: glassTexture(), color: 0xffffff, roughness: 0.05, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 3, ...(high ? { clearcoat: 1, clearcoatRoughness: 0.04 } : {}) });
   const glass = add(new PlaneGeometry(d.w - 0.009 + 0.001, d.h - 0.009 + 0.001), smoked, { cast: false, receive: false, name: 'doorWindow', parent: door });
   glass.position.set(0, d.h / 2, 0.0005); glass.renderOrder = 3;
   const latch = add(new BoxGeometry(0.014, 0.0035, 0.004), new MeshStandardMaterial({ color: 0x8e939b, roughness: 0.35, metalness: 0.85 }), { name: 'latch', parent: door });
   latch.position.set(0, d.h - 0.0017, 0.0025);
+  // holder on the inner face: a ledge for the cassette's bottom edge and two side rails (door-local; the cassette rides here)
+  const ledge = add(new BoxGeometry(CASSETTE.w + 0.006, 0.0045, 0.016), frameMat, { name: 'holderLedge', parent: door });
+  ledge.position.set(0, DECK.holder.y - CASSETTE.h / 2 - 0.0025, DECK.holder.z - 0.001);
+  for (const sx of [-1, 1]) {
+    const rail = add(new BoxGeometry(0.0025, 0.03, 0.016), frameMat, { name: 'holderRail', parent: door });
+    rail.position.set(sx * (CASSETTE.w / 2 + 0.002), DECK.holder.y - CASSETTE.h / 2 + 0.0125, DECK.holder.z - 0.001);
+  }
+  // a faint glow strip at the top of the well (replaces a point light, which every lit fragment would pay for)
+  const glowMat = new MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false });
+  const glow = new Mesh(new PlaneGeometry(d.w - 0.012, d.h - 0.01), glowMat); glow.name = 'bayGlow'; glow.renderOrder = 2;
+  glow.position.set(d.x, d.y0 + d.h / 2, DECK.slot.z + 0.0075); group.add(glow);
+  const strip = new Mesh(new BoxGeometry(d.w - 0.016, 0.0016, 0.004), new MeshBasicMaterial({ color: 0xffe2b8 })); strip.name = 'bayStrip'; strip.visible = false;
+  strip.position.set(d.x, d.y0 + d.h - 0.003, 0.07); group.add(strip);
 
   // piano-key transport buttons
   const atlas = keyAtlas();
@@ -264,16 +332,22 @@ export function createDeck(quality = 'high') {
   }
   // power key (left margin), same cap material
   const pwr = add(new BoxGeometry(0.0195, 0.0125, kd), keySide, { name: 'powerKey' });
-  pwr.position.set(-0.1865, 0.0285, FRONT - 0.0005 + kd / 2 - 0.004);
+  pwr.position.set(-0.1865, 0.0255, FRONT - 0.0005 + kd / 2 - 0.004);
+
+  // mechanical tape counter (left margin, between the LED and the power key)
+  const counter = counterTexture();
+  const cwin = add(new PlaneGeometry(0.0225, 0.0075), new MeshStandardMaterial({ map: counter.texture, roughness: 0.35 }), { cast: false, receive: false, name: 'counter' });
+  cwin.position.set(-0.1865, 0.0395, FRONT + 0.0006);
+  add(doorFrameGeometry(0.0245, 0.0095, 0.0015, 0.001), bezelMat0(), { cast: false, name: 'counterBezel' }).position.set(-0.1865, 0.0395 - 0.00475, FRONT + 0.0004);
 
   // VU meters
   const meterW = 0.054, meterH = 0.0286, meters = [];
-  const bezelMat = new MeshStandardMaterial({ color: 0x08090b, roughness: 0.5, metalness: 0.5 });
+  const bezelMat = bezelMat0();
   for (const [mx, name] of [[0, 'L'], [0.06, 'R']]) {
     const my = 0.0665;
-    add(doorFrameGeometry(meterW + 0.004, meterH + 0.004, 0.002, 0.002).translate(0, 0, 0), bezelMat, { cast: false, name: 'meterBezel' }).position.set(mx, my - (meterH + 0.004) / 2, FRONT + 0.0004);
+    add(doorFrameGeometry(meterW + 0.004, meterH + 0.004, 0.002, 0.002), bezelMat, { cast: false, name: 'meterBezel' }).position.set(mx, my - (meterH + 0.004) / 2, FRONT + 0.0004);
     const face = new MeshStandardMaterial({
-      color: 0x000000, emissive: 0xffffff, emissiveMap: meterFace(name), emissiveIntensity: 1.25, roughness: 0.8,
+      color: 0x000000, emissive: 0xffd49a, emissiveMap: meterFace(name), emissiveIntensity: 1.05, roughness: 0.8,
     });
     face.emissiveMap.anisotropy = aniso;
     add(new PlaneGeometry(meterW, meterH), face, { cast: false, receive: false, name: 'meterFace' }).position.set(mx, my, FRONT + 0.0006);
@@ -311,21 +385,15 @@ export function createDeck(quality = 'high') {
   const ledRing = new Mesh(new CylinderGeometry(0.0033, 0.0033, 0.0012, 18).rotateX(Math.PI / 2), bezelMat);
   ledRing.position.set(-0.1865, 0.0505, FRONT + 0.0003); group.add(ledRing);
 
-  // Faint warm light inside the bay so the loaded tape (and its reels) reads through the smoked glass; off while empty.
-  // (Always present, only its intensity changes: adding a light later would recompile every material.)
-  const bayLight = new PointLight(0xffd9a8, 0, 0.35, 2);
-  bayLight.position.set(d.x, d.y0 + d.h - 0.006, FRONT - 0.012);
-  group.add(bayLight);
-
   // ---- transforms and state
   const slotTransform = new Matrix4().makeTranslation(DECK.slot.x, DECK.slot.y, DECK.slot.z);
-  const stagingTransform = new Matrix4().makeTranslation(DECK.staging.x, DECK.staging.y, DECK.staging.z);
   let loadedGroup = null, spin = 0, needleT = 0;
   const reelAngle = { l: 0, r: 0 };
-  const playKey = keys[1];
+  const playKey = keys[2], ejectKey = keys[4];
+  let counterV = 0, counterShown = 0;
 
   const api = {
-    group, slotTransform, stagingTransform, door, keys, meters,
+    group, slotTransform, door, keys, meters,
     get loadedGroup() { return loadedGroup; },
     set spin(v) { spin = clamp(v, 0, 1); },
     get spin() { return spin; },
@@ -339,21 +407,30 @@ export function createDeck(quality = 'high') {
         c.position.copy(p); c.quaternion.copy(q); c.scale.copy(s);
       }
       playKey.position.z = playKey.userData.restZ - (c ? 0.0035 : 0);
-      bayLight.intensity = c ? 0.012 : 0;
+      glowMat.opacity = c ? 0.05 : 0; strip.visible = !!c;
+      counterV = 0; if (counterShown !== 0) { counterShown = 0; counter.draw(0); }
       if (!c) { spin = 0; for (const m of meters) m.rotation.z = 0.78; }
     },
     // Advances reels + needles; no return value needed (the loop draws every frame in normal motion).
     update(dt, t) {
       if (!loadedGroup || spin <= 0) return false;
       const reels = loadedGroup.userData.reels;
-      const w = 2.4 * spin * dt; // slow: ~0.4 turns per second at full speed
-      if (reels) { reelAngle.l += w * 1.15; reelAngle.r += w * 0.9; reels.left.group.rotation.z = reelAngle.l; reels.right.group.rotation.z = reelAngle.r; }
+      // Constant tape speed: a reel turns at omega = v / (pack radius), so the fuller reel is the slower one.
+      if (reels) {
+        const v = 0.03 * spin * dt;
+        reelAngle.l += v / reels.left.tape.scale.x; reelAngle.r += v / reels.right.tape.scale.x;
+        reels.left.group.rotation.z = spindles[0].rotation.z = reelAngle.l;
+        reels.right.group.rotation.z = spindles[1].rotation.z = reelAngle.r;
+      }
+      counterV += dt * spin / 2; // about one digit every 2 s
+      if (Math.floor(counterV) !== counterShown) { counterShown = Math.floor(counterV); counter.draw(counterShown); }
       needleT += dt * spin;
       const lv = 0.14 + 0.5 * (0.5 + 0.5 * Math.sin(needleT * 3.1) * Math.sin(needleT * 1.3 + 1)) ;
       const rv = 0.14 + 0.5 * (0.5 + 0.5 * Math.sin(needleT * 2.7 + 2) * Math.sin(needleT * 1.7));
       meters[0].rotation.z = 0.78 - 1.56 * lv; meters[1].rotation.z = 0.78 - 1.56 * rv;
       return false;
     },
+    pressEject(on) { ejectKey.position.z = ejectKey.userData.restZ - (on ? 0.0035 : 0); },
     // Static VU pose for reduced motion while loaded.
     restNeedles(v = 0.35) { for (const m of meters) m.rotation.z = 0.78 - 1.56 * v; },
   };
