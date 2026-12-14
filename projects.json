@@ -2,4 +2,4 @@
 permalink: /projects.json
 sitemap: false
 ---
-[{% for post in site.posts %}{"slug":{{ post.slug | jsonify }},"url":{{ post.url | jsonify }},"title":{{ post.title | jsonify }},"date":{{ post.date | date: "%Y-%m-%d" | jsonify }},"dateLabel":{{ post.date | date: "%b %Y" | jsonify }},"summary":{{ post.summary | strip_newlines | strip | jsonify }},"stack":{{ post.stack | jsonify }},"demo":{{ post.demo | jsonify }},"code":{{ post.code | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}]
+[{% for post in site.posts %}{"slug":{{ post.slug | jsonify }},"url":{{ post.url | jsonify }},"title":{{ post.title | default: "" | jsonify }},"date":{{ post.date | date: "%Y-%m-%d" | jsonify }},"dateLabel":{{ post.date | date: "%b %Y" | jsonify }},"summary":{{ post.summary | default: "" | strip_newlines | strip | jsonify }},"stack":{% if post.stack %}{{ post.stack | jsonify }}{% else %}[]{% endif %},"demo":{{ post.demo | jsonify }},"code":{{ post.code | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}]

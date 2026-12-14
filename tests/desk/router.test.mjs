@@ -17,3 +17,8 @@ test('pathFor', () => {
   assert.equal(pathFor(null), '/');
   assert.equal(pathFor('wallet'), '/blog/wallet/');
 });
+
+test('malformed escapes and index.html', () => {
+  assert.deepEqual(parsePath('/blog/%E0%A4%A/'), { view: 'home' });
+  assert.deepEqual(parsePath('/blog/wallet/index.html'), { view: 'post', slug: 'wallet' });
+});
