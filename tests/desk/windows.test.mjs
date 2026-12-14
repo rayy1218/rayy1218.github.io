@@ -36,3 +36,20 @@ test('extractTitle reads the first h1 as plain text', { skip }, () => {
   assert.equal(extractTitle('<h1 class="a">A <em>b</em> &amp; c</h1>'), 'A b & c');
   assert.equal(extractTitle('<p>none</p>'), '');
 });
+
+import { fragmentSelector } from '../../js/desk/windows.js';
+
+test('fragmentSelector: bare # gives null, ids with quotes, colons, leading digits and percent escapes stay valid', () => {
+  assert.equal(fragmentSelector('#'), null);
+  const saved = globalThis.CSS;
+  try {
+    globalThis.CSS = undefined; // no CSS.escape: attribute form
+    assert.equal(fragmentSelector('#fn:1'), '[id="fn:1"]');
+    assert.equal(fragmentSelector('#1x'), '[id="1x"]');
+    assert.equal(fragmentSelector('#a"b\\c'), '[id="a\\"b\\\\c"]');
+    assert.equal(fragmentSelector('#caf%C3%A9'), '[id="café"]');
+    assert.equal(fragmentSelector('#bad%'), '[id="bad%"]', 'malformed escape is kept raw, not thrown');
+    globalThis.CSS = { escape: (s) => `ESC(${s})` };
+    assert.equal(fragmentSelector('#fn:1'), '#ESC(fn:1)');
+  } finally { globalThis.CSS = saved; }
+});

@@ -15,7 +15,7 @@
   --neon-pink: var(--rose);
 
   --text-primary: var(--cream);
-  --text-secondary: var(--body);
+  --text-secondary: var(--soft);
   --text-muted: var(--text-3);
 
   --gradient-primary: linear-gradient(135deg, var(--window), var(--lamp));
@@ -61,6 +61,16 @@ body {
   overflow-x: hidden;
 }
 
+/* Vignette: static edge darkening behind the content (z-index -1 sits above the canvas background, below the page) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(var(--night-1-rgb) / 0.55) 100%);
+}
+
 /* Film grain: one static noise tile over the page, no animation, no script. Kept faint so body text
    stays above WCAG AA (measured in the task 9 report); dropped for people who ask for less transparency. */
 body::after {
@@ -69,11 +79,10 @@ body::after {
   inset: 0;
   z-index: 60;
   pointer-events: none;
-  opacity: 0.05;
+  opacity: 0.04;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-::selection { background: rgb(var(--lamp-rgb) / 0.35); color: var(--cream); }
 
 a:focus-visible, button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; border-radius: 2px; }
 
@@ -293,8 +302,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--lamp); outline-
 
 /* Selection Styles */
 ::selection {
-  background: rgb(var(--window-rgb) / 0.3);
-  color: var(--text-primary);
+  background: rgb(var(--lamp-rgb) / 0.35);
+  color: var(--cream);
 }
 
 /* Responsive Utilities */

@@ -46,6 +46,15 @@ export function extractContent(html) {
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
 
 // First <h1> as plain text, '' when missing.
+// Selector for a footnote-style "#id" link, or null for a bare "#". Ids may hold quotes, colons, digits first, percent escapes.
+export function fragmentSelector(href) {
+  let id = String(href ?? '').slice(1);
+  try { id = decodeURIComponent(id); } catch { /* keep the raw id */ }
+  if (!id) return null;
+  if (typeof CSS !== 'undefined' && CSS.escape) return `#${CSS.escape(id)}`;
+  return `[id="${id.replace(/["\\]/g, '\\$&')}"]`; // attribute form is valid for any id
+}
+
 export function extractTitle(html) {
   const m = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(String(html ?? ''));
   if (!m) return '';
@@ -109,11 +118,8 @@ export function createWindows({ root } = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (!a) return;
     e.preventDefault();
-    let id = a.getAttribute('href').slice(1);
-    try { id = decodeURIComponent(id); } catch { /* keep the raw id */ }
-    if (!id) return;
-    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/[^\w-]/g, '\\$&');
-    el?.querySelector(`#${esc}`)?.scrollIntoView?.({ block: 'start' });
+    const sel = fragmentSelector(a.getAttribute('href'));
+    if (sel) el?.querySelector(sel)?.scrollIntoView?.({ block: 'start' });
   }
 
   function onKey(e) {
