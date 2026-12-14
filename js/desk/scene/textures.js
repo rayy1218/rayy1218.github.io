@@ -97,11 +97,8 @@ export function plasterTextures({ seed = 21, size = 512, base = [20, 27, 40] } =
   }
   cc.putImageData(ci, 0, 0);
   rc.putImageData(ri, 0, 0);
-  return {
-    map: toTexture(col, { repeat: [3, 2] }),
-    roughnessMap: toTexture(rou, { srgb: false, repeat: [3, 2] }),
-    bumpMap: toTexture(rou, { srgb: false, repeat: [3, 2] }),
-  };
+  const roughnessMap = toTexture(rou, { srgb: false, repeat: [3, 2] });
+  return { map: toTexture(col, { repeat: [3, 2] }), roughnessMap, bumpMap: roughnessMap };
 }
 
 // Night city seen through glass: soft skyline silhouettes (drawn small and upscaled so they are blurred

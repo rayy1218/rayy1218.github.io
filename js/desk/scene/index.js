@@ -1,13 +1,23 @@
 // Desk scene core (Task 4). Public contract: createDeskScene(...) -> DeskScene (see global-constraints.md).
 //
-// Extension points for Tasks 5-7 (all reachable via the returned `scene.ctx`, and passed to builders):
-//   ctx.anchors.shelf   Group on the shelf board (Task 5: cassettes)
-//   ctx.anchors.deck    Group on the desk (Task 6: tape deck)
-//   ctx.addUpdate(fn)   register fn(dt, t) called every frame; returns an unregister function
-//   ctx.requestRender() force a frame (needed when reducedMotion has paused the loop)
-//   ctx.q               shared quality object {quality, high, maxPixelRatio, shadowMapSize, bloom, antialias}
-//   ctx.camera / ctx.scene / ctx.renderer / ctx.lights / ctx.container
-//   ctx.emit(evt, payload) / the `on` method: 'hover' | 'select'
+// EXTENSION API for Tasks 5-7 (reachable via the returned `scene.ctx`, also passed to builders). World units: see room.js header.
+//   ctx.anchors.shelf / ctx.anchors.deck   Groups to attach cassettes (Task 5) and the tape deck (Task 6) to
+//   ctx.rig                                camera rig: rig.setDolly(0..1) for the insert dolly (Task 7), rig.dolly getter
+//   ctx.q                                  shared quality object {quality, high, maxPixelRatio, shadowMapSize, bloom, antialias}
+//   ctx.camera / scene / renderer / lights / room / container / projects / reducedMotion
+//   ctx.emit(evt, payload)                 fire 'hover' | 'select' to listeners registered with scene.on
+//
+// RENDER LOOP CONTRACT
+//   ctx.addUpdate(fn) -> remove()          fn(dt, t) runs every loop tick and returns a boolean: true = "I am still animating,
+//                                          keep rendering", false = settled. dt is seconds, t is seconds since page start.
+//   Normal motion:   the loop renders every frame (animated grain) but is paused while the tab is hidden
+//                    (visibilitychange) or the canvas is off-screen (IntersectionObserver), and resumes on return.
+//   Reduced motion:  no continuous loop. A frame is rendered only on demand: ctx.requestRender(), a resize, or while any
+//                    update function returns true. Grain is static.
+//   Shadows:         renderer.shadowMap.autoUpdate is false. Shadow maps are re-rendered on the first frame, on resize,
+//                    on ctx.invalidateShadows() (call it after moving a shadow caster once), and on every frame in which an
+//                    update function returned true (moving cassettes / deck parts). Hover glow etc. does not need it.
+//   ctx.requestRender() only redraws; ctx.invalidateShadows() redraws AND refreshes shadows.
 import { Scene } from 'three';
 import { createRenderer, qualitySettings } from './renderer.js';
 import { createCamera } from './camera.js';
@@ -24,84 +34,122 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
   const scene = new Scene();
   const listeners = { hover: [], select: [] };
   const updates = new Set();
-  let disposed = false, dirty = true, raf = 0, loaded = null, hover = null;
+  let disposed = false, dirty = true, shadowsDirty = true, raf = 0, loaded = null, hover = null;
+  let tabVisible = typeof document === 'undefined' || !document.hidden, onScreen = true;
+  let rend = null, cam = null, ro = null, io = null, canvasEl = null;
+  let size = { w: 0, h: 0 };
 
-  const rend = createRenderer({ container, q, reducedMotion });
-  progress(0.1);
-  await yieldUi();
+  const canRun = () => !disposed && tabVisible && onScreen;
+  const start = () => { if (!raf && canRun() && rend?.composer) { prev = performance.now(); raf = requestAnimationFrame(frame); } };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  let prev = 0;
 
-  const cam = createCamera({ reducedMotion });
   const ctx = {
-    container, projects, q, reducedMotion, scene,
-    renderer: rend.renderer, env: rend.env, camera: cam.camera,
-    anchors: {}, lights: {},
-    addUpdate(fn) { updates.add(fn); dirty = true; return () => updates.delete(fn); },
-    requestRender() { dirty = true; },
+    container, projects, q, reducedMotion, scene, anchors: {}, lights: {},
+    addUpdate(fn) { updates.add(fn); dirty = true; start(); return () => updates.delete(fn); },
+    requestRender() { dirty = true; start(); },
+    invalidateShadows() { shadowsDirty = true; dirty = true; start(); },
     emit(evt, payload) { for (const cb of listeners[evt] || []) cb(payload); },
   };
-  progress(0.3);
-  await yieldUi();
 
-  const room = buildRoom(ctx);
-  ctx.anchors = room.anchors; ctx.lights = room.lights; ctx.room = room;
-  progress(0.7);
-  await yieldUi();
-
-  rend.build(scene, cam.camera);
-  cam.frame(rend.state.width / rend.state.height);
-  progress(0.85);
-
-  const onResize = () => { const s = rend.resize(); cam.frame(s.width / s.height); dirty = true; };
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
-  ro?.observe(container);
-  window.addEventListener('resize', onResize);
-
-  // Animation loop: continuous unless reducedMotion (then render on demand: static grain, no parallax).
-  let prev = performance.now();
-  const frame = (now) => {
-    raf = requestAnimationFrame(frame);
+  function frame(now) {
+    raf = 0;
+    if (!canRun()) return;
     const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
-    let moving = cam.update(dt);
-    for (const fn of updates) fn(dt, now / 1000);
-    if (!reducedMotion || dirty || moving || updates.size) {
+    const moving = cam.update(dt);
+    let animating = false;
+    for (const fn of updates) if (fn(dt, now / 1000)) animating = true;
+    if (!reducedMotion || dirty || moving || animating) {
+      if (shadowsDirty || animating) { rend.renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
       rend.render(now / 1000);
       dirty = false;
     }
-  };
+    if (!reducedMotion || moving || animating || dirty) raf = requestAnimationFrame(frame);
+  }
 
-  // First frame must really be rendered before progress reaches 1.
-  rend.render(0);
-  await nextFrame();
-  raf = requestAnimationFrame(frame);
-  progress(1);
+  function onResize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    if (w === size.w && h === size.h) return;
+    size = { w, h };
+    const s = rend.resize();
+    cam.frame(s.width / s.height);
+    shadowsDirty = dirty = true;
+    start();
+  }
+  const onVisibility = () => { tabVisible = !document.hidden; if (tabVisible) { dirty = true; start(); } else stop(); };
+  const onRestored = () => { scene.environment = rend.makeEnv(); shadowsDirty = dirty = true; start(); };
+
+  function teardown() {
+    if (disposed) return;
+    disposed = true;
+    stop();
+    ro?.disconnect(); io?.disconnect();
+    document.removeEventListener('visibilitychange', onVisibility);
+    canvasEl?.removeEventListener('webglcontextrestored', onRestored);
+    cam?.dispose();
+    updates.clear();
+    scene.traverse((o) => {
+      o.geometry?.dispose?.();
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) {
+        for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+        m.dispose();
+      }
+      o.shadow?.map?.dispose?.();
+    });
+    rend?.dispose();
+  }
+
+  try {
+    rend = createRenderer({ container, q, reducedMotion });
+    canvasEl = rend.renderer.domElement;
+    progress(0.1);
+    await yieldUi();
+
+    cam = createCamera({ reducedMotion, coarse: !!window.matchMedia?.('(pointer: coarse)').matches });
+    ctx.renderer = rend.renderer; ctx.env = rend.env; ctx.camera = cam.camera; ctx.rig = cam;
+    progress(0.3);
+    await yieldUi();
+
+    const room = buildRoom(ctx);
+    ctx.anchors = room.anchors; ctx.lights = room.lights; ctx.room = room;
+    progress(0.6);
+    await yieldUi();
+
+    rend.build(scene, cam.camera);
+    size = { w: container.clientWidth, h: container.clientHeight };
+    cam.frame(rend.state.width / rend.state.height);
+    await rend.renderer.compileAsync(scene, cam.camera); // programs compile off the main thread so the login dots keep moving
+    progress(0.85);
+
+    ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
+    ro?.observe(container);
+    io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((e) => { onScreen = e[e.length - 1].isIntersecting; if (onScreen) { dirty = true; start(); } else stop(); }) : null;
+    io?.observe(container);
+    document.addEventListener('visibilitychange', onVisibility);
+    canvasEl.addEventListener('webglcontextrestored', onRestored);
+
+    // First frame must really be rendered before progress reaches 1.
+    rend.renderer.shadowMap.needsUpdate = true; shadowsDirty = false;
+    rend.render(0);
+    dirty = false;
+    await nextFrame();
+    start();
+    progress(1);
+  } catch (e) {
+    teardown();
+    throw e;
+  }
 
   return {
     on(evt, cb) { (listeners[evt] ||= []).push(cb); },
     // Placeholders until Tasks 5-7; keep contract behaviour (loaded getter, promises).
-    setHover(slug) { hover = slug ?? null; dirty = true; },
-    async insert(slug) { loaded = slug; dirty = true; },
-    async eject() { loaded = null; dirty = true; },
+    setHover(slug) { hover = slug ?? null; ctx.requestRender(); },
+    async insert(slug) { loaded = slug; ctx.requestRender(); },
+    async eject() { loaded = null; ctx.requestRender(); },
     get loaded() { return loaded; },
     get hover() { return hover; },
     get ctx() { return ctx; },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      cancelAnimationFrame(raf);
-      ro?.disconnect();
-      window.removeEventListener('resize', onResize);
-      cam.dispose();
-      updates.clear();
-      scene.traverse((o) => {
-        o.geometry?.dispose?.();
-        const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
-        for (const m of mats) {
-          for (const k of ['map', 'roughnessMap', 'bumpMap', 'normalMap', 'emissiveMap']) m[k]?.dispose?.();
-          m.dispose();
-        }
-        o.shadow?.map?.dispose?.();
-      });
-      rend.dispose();
-    },
+    dispose: teardown,
   };
 }

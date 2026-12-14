@@ -67,15 +67,24 @@ export function createRenderer({ container, q, reducedMotion }) {
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false; // shadows are re-rendered on demand: renderer.shadowMap.needsUpdate (see index.js)
   renderer.shadowMap.type = PCFShadowMap; // r187 removed PCFSoftShadowMap; PCF is soft, softness via light.shadow.radius
   renderer.domElement.style.cssText = 'display:block;width:100%;height:100%';
   renderer.domElement.className = 'desk-canvas';
   container.appendChild(renderer.domElement);
 
-  // Night image-based light: very low intensity so only a faint cool fill reaches the shadows.
-  const pmrem = new PMREMGenerator(renderer);
-  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-  pmrem.dispose();
+  // Night image-based light: the room is generated, PMREM-filtered, then the helper scene is freed.
+  let envRT = null;
+  function makeEnv() {
+    envRT?.dispose();
+    const pmrem = new PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    envRT = pmrem.fromScene(room, 0.04);
+    room.dispose();
+    pmrem.dispose();
+    return envRT.texture;
+  }
+  const env = makeEnv();
 
   let composer = null, bloom = null, film = null;
   const state = { width: 1, height: 1, pixelRatio: 1 };
@@ -111,7 +120,8 @@ export function createRenderer({ container, q, reducedMotion }) {
 
   return {
     renderer,
-    env: envRT.texture,
+    env,
+    makeEnv, // call again after a context restore: the PMREM target contents are lost
     state,
     build,
     resize,
@@ -121,9 +131,10 @@ export function createRenderer({ container, q, reducedMotion }) {
       composer.render();
     },
     dispose() {
-      composer?.dispose?.();
-      envRT.dispose();
+      if (composer) { for (const p of composer.passes) p.dispose?.(); composer.dispose(); }
+      envRT?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
     },
   };

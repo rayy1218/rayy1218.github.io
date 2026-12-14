@@ -26,10 +26,22 @@ test('quality tiers', () => {
 test('camera: fixed framing, wide aspect keeps base fov, narrow widens but is capped', () => {
   const { camera, frame, dispose } = createCamera({ reducedMotion: true });
   frame(1.6);
-  assert.equal(camera.fov, CAMERA.fov);
+  assert.ok(Math.abs(camera.fov - CAMERA.fov) < 1e-9);
   frame(0.46);
   assert.ok(camera.fov > CAMERA.fov && camera.fov <= CAMERA.maxFov);
   dispose();
+});
+
+test('camera: dolly survives frame() and coarse pointers get no parallax', () => {
+  const rig = createCamera({ reducedMotion: false, coarse: true });
+  rig.frame(1.6);
+  const z0 = rig.camera.position.z;
+  rig.setDolly(1);
+  rig.frame(1.6);
+  assert.ok(rig.camera.position.z < z0 - 0.3);
+  rig.setDolly(5);
+  assert.equal(rig.dolly, 1);
+  assert.equal(rig.update(0.1), false);
 });
 
 test('camera: parallax never exceeds 2 degrees yaw/pitch; reduced motion has none', () => {
@@ -39,8 +51,10 @@ test('camera: parallax never exceeds 2 degrees yaw/pitch; reduced motion has non
   const base = cam.camera.quaternion.clone();
   global.window.cb({ clientX: 0, clientY: 800 }); // far corner
   for (let i = 0; i < 200; i++) cam.update(0.05);
-  const deg = THREE.MathUtils.radToDeg(base.angleTo(cam.camera.quaternion));
-  assert.ok(deg > 1.5 && deg <= 2 * Math.SQRT2 + 0.01, `angle ${deg}`);
+  const e = new THREE.Euler().setFromQuaternion(base.clone().invert().multiply(cam.camera.quaternion), 'YXZ');
+  const yaw = Math.abs(THREE.MathUtils.radToDeg(e.y)), pitch = Math.abs(THREE.MathUtils.radToDeg(e.x));
+  assert.ok(yaw > 1.5 && yaw <= 2.001, `yaw ${yaw}`);
+  assert.ok(pitch > 1.5 && pitch <= 2.001, `pitch ${pitch}`);
   cam.dispose();
 
   const still = createCamera({ reducedMotion: true });
