@@ -54,8 +54,10 @@ In pseudo-code:
 ```text
 for file in session_files {
     if !process_alive(file.pid) { continue }
-    if file.proc_start != start_time_of(file.pid) { continue } // PID was reused
-    let steps = parent_steps(file.pid, tab_shell_pid);          // 0 = not below this shell
+    // PID was reused
+    if file.proc_start != start_time_of(file.pid) { continue }
+    // 0 = not below this shell
+    let steps = parent_steps(file.pid, tab_shell_pid);
     if steps > 0 && steps < best_steps {
         best = (steps, state_from(file.status));
     }
