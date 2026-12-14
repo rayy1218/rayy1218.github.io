@@ -12,6 +12,13 @@
 //   scene.debug() -> {cassettes, meshes, cassetteMeshes, sizes, world}   read-only snapshot for smoke tests; also reachable without a handle as
 //                    document.getElementById('scene').__deskDebug() (main.js does not expose the scene)
 //
+// DECK + INSERT/EJECT (Task 6, see deck.js / loader.js / flight.js headers)
+//   ctx.deck = {group, slotTransform, stagingTransform, setDoor, setLoaded, loadedGroup, update, spin, ...}   the tape deck on ctx.anchors.deck
+//   ctx.loader = {insert(slug), eject(), loaded, busy}    scene.insert/eject delegate to it: serialised, ~1 s, resolve when the motion has finished;
+//                                                         `loaded` is the intended state (set when the call is made). The camera dolly (ctx.rig.setDolly 0..1)
+//                                                         is 1 while a cassette is loaded. Reduced motion: 2 x 140 ms fade swap, no flight, no dolly.
+//   scene.debug().deck = {loaded, busy, inDeck, door, spin, dolly}; #scene.__deskCtx = ctx (ctx.motionScale slows the animation for screenshots)
+//
 // RENDER LOOP CONTRACT
 //   ctx.addUpdate(fn) -> remove()          fn(dt, t) runs every loop tick. Return value: true = "I changed something this tick and
 //                                          want another tick". dt is seconds, t is seconds since page start.
@@ -35,6 +42,8 @@ import { buildRoom } from './room.js';
 import { nextFrameDecision } from './loop.js';
 import { populateShelf } from './shelf.js';
 import { labelFontsReady, labelFontLoaded } from './label.js';
+import { createDeck } from './deck.js';
+import { createLoader } from './loader.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -47,7 +56,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
   const scene = new Scene();
   const listeners = { hover: [], select: [] };
   const updates = new Set();
-  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, loaded = null, hover = null;
+  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, hover = null, loader = null;
   let tabVisible = typeof document === 'undefined' || !document.hidden, onScreen = true;
   let rend = null, cam = null, ro = null, io = null, canvasEl = null;
   let size = { w: 0, h: 0 };
@@ -102,6 +111,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     document.removeEventListener('visibilitychange', onVisibility);
     canvasEl?.removeEventListener('webglcontextrestored', onRestored);
     cam?.dispose();
+    loader?.dispose();
     updates.clear();
     scene.traverse((o) => {
       o.geometry?.dispose?.();
@@ -130,7 +140,10 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     const room = buildRoom(ctx);
     ctx.anchors = room.anchors; ctx.lights = room.lights; ctx.room = room;
     const fontOk = await labelFontsReady(); // the bundled label font is local and small; labels are painted once, in it
+    ctx.deck = createDeck(q.quality);
+    ctx.anchors.deck.add(ctx.deck.group);
     ctx.shelf = populateShelf(ctx);
+    loader = ctx.loader = createLoader(ctx, ctx.deck);
     ctx.invalidateShadows();
     if (!fontOk) labelFontLoaded().then((ok) => { if (!ok || disposed) return; for (const c of ctx.shelf.cassettes.values()) c.userData.label.redraw(); ctx.requestRender(); }); // timed out: repaint if it still arrives
     progress(0.6);
@@ -176,17 +189,19 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     let n = 0, cn = 0;
     scene.traverse((o) => { if (o.isMesh && o.visible) n++; });
     ctx.shelf?.group.traverse((o) => { if (o.isMesh) cn++; });
-    return { cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: n, cassetteMeshes: cn, sizes, world };
+    const dk = ctx.deck;
+    return { cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: n, cassetteMeshes: cn, sizes, world,
+      deck: dk ? { loaded: loader?.loaded ?? null, busy: !!loader?.busy, inDeck: dk.loadedGroup?.userData.slug ?? null, door: +dk.door.rotation.x.toFixed(3), spin: +dk.spin.toFixed(3), dolly: +ctx.rig.dolly.toFixed(3) } : null };
   };
   container.__deskDebug = debug;
+  container.__deskCtx = ctx; // debugging/screenshot hook (ctx.motionScale slows the insert animation)
 
   return {
     on(evt, cb) { (listeners[evt] ||= []).push(cb); },
-    // Placeholders until Tasks 5-7; keep contract behaviour (loaded getter, promises).
     setHover(slug) { hover = slug ?? null; ctx.requestRender(); },
-    async insert(slug) { loaded = slug; ctx.requestRender(); },
-    async eject() { loaded = null; ctx.requestRender(); },
-    get loaded() { return loaded; },
+    insert: (slug) => loader.insert(slug),   // see loader.js: serialised, resolves when the motion has finished
+    eject: () => loader.eject(),
+    get loaded() { return loader ? loader.loaded : null; },
     get hover() { return hover; },
     get ctx() { return ctx; },
     debug,

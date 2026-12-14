@@ -14,7 +14,7 @@ export const CAMERA = {
   maxFov: 52,
   maxParallaxDeg: 2,
   shelfShiftX: -0.14, // phones slide the whole framing onto the shelf centre (the panel is hidden/stacked there)
-  dolly: { position: new Vector3(0, -0.1, -0.35), target: new Vector3(0, -0.2, 0.2) }, // full dolly offsets, Task 7
+  dolly: { position: new Vector3(0, -0.06, -0.3), target: new Vector3(0, -0.1, 0.08) }, // full dolly offsets: eases in during insert, back on eject
 };
 
 export function createCamera({ reducedMotion, coarse = false }) {

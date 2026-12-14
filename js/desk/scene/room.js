@@ -186,13 +186,13 @@ export function buildRoom(ctx) {
 
   // Cool light through the window. Steep (~76 deg), so the window shape with its mullion shadows lands on the desk and
   // the front of the deck zone (z ~0.2-0.35), inside the 1280x800 frame. The ceiling slab stops light entering over the wall top.
-  const moon = new DirectionalLight(0x9ab6ff, 6);
+  const moon = new DirectionalLight(0x9ab6ff, 3.5);
   moon.target.position.set(-0.1, 0.74, 0.3);
   moon.position.set(-0.1 - 0.2 * 3.2, 0.74 + 3.2, 0.3 - 0.25 * 3.2);
   moon.castShadow = true;
   moon.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   Object.assign(moon.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 10 });
-  moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.01; moon.shadow.radius = 3;
+  moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.01; moon.shadow.radius = 9; moon.shadow.blurSamples = 16;
   root.add(moon, moon.target);
   const ceiling = box(6, 0.05, 3, new MeshStandardMaterial({ color: 0x0a0c12 })); // out of frame; shadow only matters
   ceiling.position.set(0, 3, 1.5);

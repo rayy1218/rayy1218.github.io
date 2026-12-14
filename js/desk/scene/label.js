@@ -50,7 +50,7 @@ export function fitLabelLines(text, maxWidthPx, measure) {
 }
 
 // Paint the label for `project` into `canvas` (any size with the 150:84 aspect). Safe to call again once the font has loaded.
-// Layout (design px): title strip y 0..43 above the window, window hole y 43..74 (not painted by the mesh), date strip below.
+// Layout (design px): title strip y 0..43 above the window (one-line titles: date row on top, title below), window hole y 43..74 (not painted by the mesh), strip below.
 export function drawLabel(canvas, project, { scale = canvas.width / LABEL_W, seed = 1 } = {}) {
   const g = canvas.getContext('2d');
   const r = rng(seed * 7919 + 13);
@@ -73,7 +73,7 @@ export function drawLabel(canvas, project, { scale = canvas.width / LABEL_W, see
   g.fillStyle = g.strokeStyle = '#1b2f8c'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
   g.lineJoin = 'round';
   fit.lines.forEach((line, i) => {
-    const y = fit.lines.length === 1 ? 32 : 17 + i * 20;
+    const y = fit.lines.length === 1 ? 37 : 17 + i * 20;
     g.lineWidth = 0.5; g.strokeText(line, PAD, y); g.fillText(line, PAD, y);
     // the writing sits on a ruled line
     g.save(); g.strokeStyle = 'rgba(70,90,140,0.4)'; g.lineWidth = 0.5;
@@ -81,10 +81,11 @@ export function drawLabel(canvas, project, { scale = canvas.width / LABEL_W, see
   });
   g.restore();
 
-  // small date line under the window, and the stock print
+  // date: one-line titles leave room for a larger date in the header row (readable at 1280 x 800); two-line titles keep it in the strip under the window
   g.textBaseline = 'alphabetic';
-  g.fillStyle = 'rgba(30,30,40,0.82)'; g.font = font(10); g.textAlign = 'left';
-  g.fillText(project.dateLabel ?? '', PAD, 82);
+  g.fillStyle = 'rgba(30,30,40,0.86)'; g.textAlign = 'left';
+  if (fit.lines.length === 1) { g.font = font(14); g.fillText(project.dateLabel ?? '', PAD, 11); }
+  else { g.font = `700 ${12}px ${TITLE_FONT}`; g.fillText(project.dateLabel ?? '', PAD, 82.5); }
   g.fillStyle = 'rgba(40,36,30,0.55)'; g.font = font(7); g.textAlign = 'right';
   g.fillText('C-60', LABEL_W - 6, 82);
 

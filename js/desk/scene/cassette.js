@@ -41,7 +41,7 @@ export const TINTS = [
   { name: 'translucent blue', color: 0x2f5aa8, roughness: 0.28, glass: true },
   { name: 'translucent green', color: 0x2f8458, roughness: 0.28, glass: true },
   { name: 'amber', color: 0xc07a1e, roughness: 0.3, glass: true },
-  { name: 'white', color: 0x8a8880, roughness: 0.5 },
+  { name: 'white', color: 0x6d6b66, roughness: 0.5 },
 ];
 
 export function hashSlug(slug) { // FNV-1a
@@ -84,9 +84,9 @@ function roundedRect(path, w, h, r, cx = 0, cy = 0) {
 function hubTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#8f8a80'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+  g.fillStyle = '#6f6b63'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
   g.fillStyle = '#121316'; g.beginPath(); g.arc(64, 64, 34, 0, 7); g.fill();
-  g.fillStyle = '#8f8a80'; // six inward teeth
+  g.fillStyle = '#6f6b63'; // six inward teeth
   for (let i = 0; i < 6; i++) { g.save(); g.translate(64, 64); g.rotate((i * Math.PI) / 3); g.fillRect(-5, -36, 10, 17); g.restore(); }
   const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t;
 }
@@ -237,7 +237,7 @@ export function createCassette(project, index = 0, quality = 'high', { anisotrop
   texture.colorSpace = SRGBColorSpace; texture.anisotropy = anisotropy;
   const redraw = () => { drawLabel(canvas, project, { scale, seed: index + 1 }); texture.needsUpdate = true; };
   redraw();
-  const labelMesh = mesh(s.label, new MeshStandardMaterial({ map: texture, color: 0x8c8a84, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'label');
+  const labelMesh = mesh(s.label, new MeshStandardMaterial({ map: texture, color: 0x7a7872, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'label');
 
   g.userData = { slug: project.slug, index, tint: tint.name, tapeProgress: p, reels, labelMesh, pickable: shell, label: { canvas, texture, redraw } };
   return g;

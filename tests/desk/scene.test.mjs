@@ -38,7 +38,7 @@ test('camera: dolly survives frame() and coarse pointers get no parallax', () =>
   const z0 = rig.camera.position.z;
   rig.setDolly(1);
   rig.frame(1.6);
-  assert.ok(rig.camera.position.z < z0 - 0.3);
+  assert.ok(rig.camera.position.z < z0 - 0.25);
   rig.setDolly(5);
   assert.equal(rig.dolly, 1);
   assert.equal(rig.update(0.1), false);
