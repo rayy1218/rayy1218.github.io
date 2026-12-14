@@ -64,3 +64,23 @@ test('camera: parallax never exceeds 2 degrees yaw/pitch; reduced motion has non
   assert.ok(q0.equals(still.camera.quaternion));
   delete global.window;
 });
+
+test('nextFrameDecision: settle frame, reduced motion idling, hidden', async () => {
+  const { nextFrameDecision: d } = await import('../../js/desk/scene/loop.js');
+  // reduced motion idle: nothing
+  assert.deepEqual(d({ reducedMotion: true }), { render: false, shadows: false, schedule: false });
+  // active updater: render, shadows, keep going
+  assert.deepEqual(d({ reducedMotion: true, active: true, wasActive: true }), { render: true, shadows: true, schedule: true });
+  // settle tick: render once more with shadows, then stop
+  assert.deepEqual(d({ reducedMotion: true, wasActive: true }), { render: true, shadows: true, schedule: false });
+  // the tick after settling idles again
+  assert.equal(d({ reducedMotion: true }).render, false);
+  // normal motion renders every frame; shadows only when asked
+  assert.deepEqual(d({}), { render: true, shadows: false, schedule: true });
+  assert.equal(d({ shadowsDirty: true }).shadows, true);
+  assert.equal(d({ wasActive: true }).shadows, true);
+  // on-demand render under reduced motion refreshes shadows only if invalidated
+  assert.deepEqual(d({ reducedMotion: true, dirty: true }), { render: true, shadows: false, schedule: false });
+  // hidden never renders or schedules
+  assert.deepEqual(d({ hidden: true, active: true }), { render: false, shadows: false, schedule: false });
+});

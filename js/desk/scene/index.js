@@ -8,8 +8,13 @@
 //   ctx.emit(evt, payload)                 fire 'hover' | 'select' to listeners registered with scene.on
 //
 // RENDER LOOP CONTRACT
-//   ctx.addUpdate(fn) -> remove()          fn(dt, t) runs every loop tick and returns a boolean: true = "I am still animating,
-//                                          keep rendering", false = settled. dt is seconds, t is seconds since page start.
+//   ctx.addUpdate(fn) -> remove()          fn(dt, t) runs every loop tick. Return value: true = "I changed something this tick and
+//                                          want another tick". dt is seconds, t is seconds since page start.
+//                                          Settle rule: on the tick where the last active updater returns false, the loop renders ONE
+//                                          more frame with shadows refreshed (the updater just applied its final pose), then idles
+//                                          (reduced motion) or carries on (normal motion). The policy is in loop.js nextFrameDecision.
+//                                          Example: a tween returns t < 1 each tick; when t reaches 1 it sets the final pose and
+//                                          returns false; that final pose is still drawn, shadows included.
 //   Normal motion:   the loop renders every frame (animated grain) but is paused while the tab is hidden
 //                    (visibilitychange) or the canvas is off-screen (IntersectionObserver), and resumes on return.
 //   Reduced motion:  no continuous loop. A frame is rendered only on demand: ctx.requestRender(), a resize, or while any
@@ -22,6 +27,7 @@ import { Scene } from 'three';
 import { createRenderer, qualitySettings } from './renderer.js';
 import { createCamera } from './camera.js';
 import { buildRoom } from './room.js';
+import { nextFrameDecision } from './loop.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -34,7 +40,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
   const scene = new Scene();
   const listeners = { hover: [], select: [] };
   const updates = new Set();
-  let disposed = false, dirty = true, shadowsDirty = true, raf = 0, loaded = null, hover = null;
+  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, loaded = null, hover = null;
   let tabVisible = typeof document === 'undefined' || !document.hidden, onScreen = true;
   let rend = null, cam = null, ro = null, io = null, canvasEl = null;
   let size = { w: 0, h: 0 };
@@ -57,14 +63,16 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     if (!canRun()) return;
     const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
     const moving = cam.update(dt);
-    let animating = false;
-    for (const fn of updates) if (fn(dt, now / 1000)) animating = true;
-    if (!reducedMotion || dirty || moving || animating) {
-      if (shadowsDirty || animating) { rend.renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
+    let active = false;
+    for (const fn of updates) if (fn(dt, now / 1000)) active = true;
+    const d = nextFrameDecision({ active, wasActive, moving, dirty, shadowsDirty, reducedMotion });
+    wasActive = active;
+    if (d.render) {
+      if (d.shadows) { rend.renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
       rend.render(now / 1000);
       dirty = false;
     }
-    if (!reducedMotion || moving || animating || dirty) raf = requestAnimationFrame(frame);
+    if (d.schedule) raf = requestAnimationFrame(frame);
   }
 
   function onResize() {
@@ -77,7 +85,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     start();
   }
   const onVisibility = () => { tabVisible = !document.hidden; if (tabVisible) { dirty = true; start(); } else stop(); };
-  const onRestored = () => { scene.environment = rend.makeEnv(); shadowsDirty = dirty = true; start(); };
+  const onRestored = () => { ctx.env = scene.environment = rend.makeEnv(); shadowsDirty = dirty = true; start(); };
 
   function teardown() {
     if (disposed) return;

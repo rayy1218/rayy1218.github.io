@@ -7,8 +7,8 @@
 //                   Usable run 0.58 m wide (local x -0.29..0.29), 0.12 m deep; the wall is at local z = -0.06.
 //                   Five cassettes (0.100 x 0.063 x 0.012 m) stand face-out leaning on the wall with 0.02 m gaps (0.58 m, i.e. no spare room).
 //                   Growth to 12: pitch 0.097 m (cassettes overlap 3 mm in plan or lean at slight angles) gives 6 per row; a second row sits on an upper board LAYOUT.shelf.rowPitch above.
-//   anchors.deck  : Group on the desk surface at (LAYOUT.deck.x, 0.74, 0.22): the deck's footprint centre, tucked under the shelf (back edge ~0.13 m from the wall).
-//                   A tape deck ~0.43 x 0.07 x 0.17 m fits (z 0.135..0.305); at 1280x800 its top sits at ~75-85% of the viewport height.
+//   anchors.deck  : Group on the desk surface at (LAYOUT.deck.x, 0.74, 0.18): the deck's footprint centre, tucked under the shelf (back edge ~0.095 m from the wall).
+//                   A tape deck ~0.43 x 0.07 x 0.17 m fits (z 0.095..0.265); at 1280x800 its top sits at ~75-85% of the viewport height.
 //   LAYOUT is exported so later tasks can read the numbers instead of copying them.
 import {
   Group, Mesh, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, ShapeGeometry, Shape, Path,
@@ -21,7 +21,7 @@ export const LAYOUT = {
   window: { x0: -0.95, x1: 0.2, y0: 1.18, y1: 2.1 },
   desk: { y: 0.74, depth: 1.5, halfWidth: 0.8 },
   shelf: { x0: -0.44, x1: 0.16, y: 1.0, depth: 0.12, thickness: 0.025, rowPitch: 0.1 },
-  deck: { x: -0.14, z: 0.22 },
+  deck: { x: -0.14, z: 0.18 },
 };
 
 const box = (w, h, d, mat, { cast = true, receive = true } = {}) => {
@@ -54,13 +54,13 @@ function buildWindow() {
   const g = new Group(); g.name = 'window';
   const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const frameMat = new MeshStandardMaterial({ color: 0x14171e, roughness: 0.55, metalness: 0.2 });
-  const t = 0.04, depth = 0.1;
+  const t = 0.04, depth = 0.04; // shallow frame: a deep one would shade the steep window light away
   const bar = (bw, bh, x, y) => { const m = box(bw, bh, depth, frameMat); m.position.set(x, y, -depth / 2 + 0.02); g.add(m); };
   bar(w + t * 2, t, cx, y1 + t / 2); bar(w + t * 2, t, cx, y0 - t / 2);
   bar(t, h, x0 - t / 2, cy); bar(t, h, x1 + t / 2, cy);
   bar(0.025, h, cx - w * 0.17, cy); bar(0.025, h, cx + w * 0.17, cy); // mullions
   bar(w, 0.025, cx, cy + h * 0.12);
-  const sill = box(w + 0.16, 0.03, 0.14, frameMat); sill.position.set(cx, y0 - 0.015, 0.05); g.add(sill);
+  const sill = box(w + 0.16, 0.03, 0.1, frameMat); sill.position.set(cx, y0 - 0.015, 0.03); g.add(sill);
   // The city: a big emissive plane well behind the wall so the directional light can pass.
   const tex = cityGlowTexture();
   const city = new Mesh(new PlaneGeometry(w * 3.5, h * 3.5), new MeshBasicMaterial({ map: tex }));
@@ -158,9 +158,9 @@ export function buildRoom(ctx) {
   const desk = buildDesk(); root.add(desk);
   root.add(buildShelf());
 
-  // The lamp stands at the left of the desk, its head in the upper-left of the frame.
+  // The lamp stands just left of the frame (clear of the clock widget); only its warm pool shows on desktop.
   const lamp = buildLamp();
-  lamp.group.position.set(-0.66, LAYOUT.desk.y, 0.3);
+  lamp.group.position.set(-0.82, LAYOUT.desk.y, 0.3);
   root.add(lamp.group);
 
   const props = buildProps(); props.position.y = LAYOUT.desk.y; root.add(props);
@@ -175,8 +175,8 @@ export function buildRoom(ctx) {
 
   // ---- light ----
   // Warm desk-lamp spot from the lamp head (world position: base + 0.5 * head offset), aimed at the shelf and deck.
-  const spot = new SpotLight(0xffb06a, 9, 0, 0.75, 0.9, 2);
-  spot.position.set(-0.66 + 0.185, LAYOUT.desk.y + 0.495, 0.3);
+  const spot = new SpotLight(0xffb06a, 6, 0, 0.75, 0.9, 2);
+  spot.position.set(-0.82 + 0.185, LAYOUT.desk.y + 0.495, 0.3);
   spot.target.position.set(-0.1, 0.9, 0.1);
   spot.castShadow = true;
   spot.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
@@ -184,22 +184,26 @@ export function buildRoom(ctx) {
   spot.shadow.bias = -0.0003; spot.shadow.normalBias = 0.004; spot.shadow.radius = 6;
   root.add(spot, spot.target);
 
-  // Cool light through the window: a patch on the desk with mullion shadows, dark everywhere else.
-  const moon = new DirectionalLight(0x5f8cff, 0.7);
-  moon.position.set(-0.3, 3.2, -2.5);
-  moon.target.position.set(0, 0.7, 0.8);
+  // Cool light through the window. Steep (~76 deg), so the window shape with its mullion shadows lands on the desk and
+  // the front of the deck zone (z ~0.2-0.35), inside the 1280x800 frame. The ceiling slab stops light entering over the wall top.
+  const moon = new DirectionalLight(0x9ab6ff, 6);
+  moon.target.position.set(-0.1, 0.74, 0.3);
+  moon.position.set(-0.1 - 0.2 * 3.2, 0.74 + 3.2, 0.3 - 0.25 * 3.2);
   moon.castShadow = true;
   moon.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
-  Object.assign(moon.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 8 });
+  Object.assign(moon.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 0.5, far: 10 });
   moon.shadow.bias = -0.0005; moon.shadow.normalBias = 0.01; moon.shadow.radius = 3;
   root.add(moon, moon.target);
+  const ceiling = box(6, 0.05, 3, new MeshStandardMaterial({ color: 0x0a0c12 })); // out of frame; shadow only matters
+  ceiling.position.set(0, 3, 1.5);
+  root.add(ceiling);
 
   // Cool spill from the window onto the upper wall and shelf (no shadows).
-  const spill = new PointLight(0x4f78d0, 1.2, 0, 2);
+  const spill = new PointLight(0x4f78d0, 4, 0, 2);
   spill.position.set(-0.35, 1.5, 0.35);
   root.add(spill);
 
-  const fill = new HemisphereLight(0x25396b, 0x0a0a12, 0.22);
+  const fill = new HemisphereLight(0x3558b0, 0x0a0a12, 0.55);
   root.add(fill);
 
   // Night image-based light, very faint.
