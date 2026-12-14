@@ -12,7 +12,7 @@
 //   Reduced motion: no flight, no dolly: the cassette fades out of the shelf and into the deck (2 x 140 ms), the door stays shut, reels stay still.
 import { Matrix4, Vector3, Quaternion } from 'three';
 import { tween, linear } from './tween.js';
-import { FLIGHT, flightPose } from './flight.js';
+import { FLIGHT, flightPose, withSidestep } from './flight.js';
 import { DECK } from './deck.js';
 
 const FADE_S = 0.14;
@@ -70,6 +70,11 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
     m.decompose(p, q, s);
     return { p, q };
   };
+  // Deck-local start pose of a cassette in its slot, with the sidestep planned against the other cassettes' slots (see flight.js)
+  const startFor = (slug) => {
+    const others = [...ctx.shelf.homes.keys()].filter((k) => k !== slug).map(homeInDeck);
+    return withSidestep(homeInDeck(slug), others);
+  };
 
   // One flight: t runs 0 -> total (insert) or total -> 0 (eject, `reverse`).
   async function fly(c, start, reverse) {
@@ -111,8 +116,7 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
       await fade(c, () => { deck.setLoaded(c); deck.restNeedles(); ctx.invalidateShadows(); });
     } else {
       deck.group.attach(c);                       // keeps its world pose; from here on it is animated in deck-local space
-      const start = { p: c.position.clone(), q: c.quaternion.clone() };
-      await fly(c, start, false);
+      await fly(c, startFor(slug), false);
       if (disposed) return;
       deck.setLoaded(c);
       spinTarget = 1;
@@ -130,7 +134,7 @@ export function createLoader(ctx, deck, { timeScale = 1 } = {}) { // timeScale: 
       deck.setLoaded(null); deck.group.attach(c); // out of the "loaded" state first (stops the spin), still at the slot pose
       c.position.set(DECK.slot.x, DECK.slot.y, DECK.slot.z); c.quaternion.identity();
       deck.pressEject(true);
-      await fly(c, homeInDeck(slug), true);
+      await fly(c, startFor(slug), true);
       deck.pressEject(false);
       if (disposed) return;
       deck.setDoor(0); ctx.rig.setDolly(0);

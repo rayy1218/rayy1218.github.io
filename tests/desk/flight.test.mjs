@@ -12,7 +12,7 @@ export async function resolve(s, c, next) {
   return next(s, c);
 }`));
 const { Vector3, Quaternion, Matrix4 } = await import('three');
-const { FLIGHT, flightPose, doorFactor, dollyFactor, startFromShelf, holderPose, SHELF_TO_DECK } = await import('../../js/desk/scene/flight.js');
+const { FLIGHT, withSidestep, liftFor, flightPose, doorFactor, dollyFactor, startFromShelf, holderPose, SHELF_TO_DECK } = await import('../../js/desk/scene/flight.js');
 const { shelfSlots, slotTransform } = await import('../../js/desk/scene/shelf.js');
 const { DECK } = await import('../../js/desk/scene/deck.js');
 const { LAYOUT } = await import('../../js/desk/scene/room.js');
@@ -20,9 +20,10 @@ const { CASSETTE } = await import('../../js/desk/scene/cassette.js');
 
 // The shelf layout itself leaves some neighbours touching or up to ~5 mm interpenetrated at rest (dense rows overlap 4 mm in plan; the two-rank
 // layout leans the back rank into the front rank). The path may add at most NB_TOL on top of the resting penetration (measured peak: 2 mm).
-const NB_TOL = 0.0025;
+const NB_TOL = 0.0025, NB_TOL_BLOCKED = 0.0055;
 const E = [CASSETTE.w / 2, CASSETTE.h / 2, CASSETTE.d / 2];
-const startFor = (slots, i) => { const tr = slotTransform(slots[i]); return startFromShelf(tr.position, tr.quaternion); };
+const rawStart = (slots, i) => { const tr = slotTransform(slots[i]); return startFromShelf(tr.position, tr.quaternion); };
+const startFor = (slots, i) => withSidestep(rawStart(slots, i), slots.map((_, j) => rawStart(slots, j)).filter((_, j) => j !== i));
 // lattice of points inside a cassette box (shrunk by `shrink` per side)
 function lattice(p, q, shrink = 0) {
   const pts = [], m = new Matrix4().compose(p, q, new Vector3(1, 1, 1));
@@ -78,6 +79,9 @@ test('flight: for every shelf size 1..12 and every cassette, the oriented box ne
     const restPen = slots.map((_, i) => slots.map((__, j) => { const a = startFor(slots, i), b = startFor(slots, j); return i === j ? 0 : Math.max(pen(a.p, a.q, b.p, b.q), pen(b.p, b.q, a.p, a.q)); }));
     for (let i = 0; i < n; i++) {
       const s = startFor(slots, i);
+      // Back-rank cassettes with a forward-staggered neighbour on BOTH sides (gap 92 mm < 100 mm wide) cannot get out without grazing them (no headroom to go over,
+      // no room to step aside): they graze the neighbours by the plan overlap (measured up to 5 mm at the side edge, ~5 px for ~60 ms).
+      const tol = liftFor(s) < FLIGHT.tightBelow && s.side === 0 ? NB_TOL_BLOCKED : NB_TOL;
       for (let t = 0; t <= 1.00001; t += 0.004) {
         const { position: p, quaternion: q, door } = flightPose(t, s);
         const pts = lattice(p, q);
@@ -98,7 +102,7 @@ test('flight: for every shelf size 1..12 and every cassette, the oriented box ne
           if (j === i) continue;
           const hs = startFor(slots, j);
           const d = Math.max(pen(p, q, hs.p, hs.q), pen(hs.p, hs.q, p, q));
-          assert.ok(d <= Math.max(0, restPen[i][j]) + NB_TOL, `n=${n} cassette ${i} t=${t.toFixed(3)}: penetrates neighbour ${j} by ${(d * 1000).toFixed(1)} mm (at rest ${(restPen[i][j] * 1000).toFixed(1)} mm)`);
+          assert.ok(d <= Math.max(0, restPen[i][j]) + tol, `n=${n} cassette ${i} t=${t.toFixed(3)}: penetrates neighbour ${j} by ${(d * 1000).toFixed(1)} mm (at rest ${(restPen[i][j] * 1000).toFixed(1)} mm)`);
         }
         // door: the cassette stays behind the door's inner face (door-local z < 0) while it is near the door
         const dm = new Matrix4().makeRotationX(door).setPosition(d.x, d.y0, d.z).invert();

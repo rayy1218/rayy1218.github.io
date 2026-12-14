@@ -3,7 +3,7 @@
 // DECK-LOCAL FRAME (the group is attached to ctx.anchors.deck): origin = footprint centre on the desk surface, +y up, +z towards the camera.
 //   body 0.43 x 0.085 x 0.17 (x +-0.215, y 0..0.085, z -0.085..0.085). Walnut cheeks on both sides, a brushed dark-anodised faceplate between them
 //   (front at z = 0.085), a black lid, rubber feet. Left to right on the faceplate: power key + LED, the cassette door (hinged at its BOTTOM edge:
-//   open it flips forward and down into a horizontal tray), two backlit VU meters above six piano-key transport buttons, two knobs, headphone jack.
+//   open it tilts ~29 degrees outward carrying the cassette holder), two backlit VU meters above six piano-key transport buttons, two knobs, headphone jack.
 //
 // API
 //   DECK                      the numbers (size, door, holder, slot)
@@ -95,7 +95,6 @@ function printFaceplate(c, ppm) {
   c.strokeRect(X(d.x - d.w / 2 - 0.003), Y(d.y0 + d.h + 0.003), (d.w + 0.006) * ppm, (d.h + 0.006) * ppm);
   // left margin
   label('POWER', -0.1865, 0.0135, 0.0032);
-  label('COUNTER', -0.1865, 0.0455 - 0.0, 0.0022, { color: 'rgba(190,196,204,0.0)' });
   // key captions
   const names = ['REC', 'REW', 'PLAY', 'FF', 'STOP/EJECT', 'PAUSE'];
   names.forEach((n, i) => label(n, DECK.keys.x0 + DECK.keys.pitch * i + 0.01025, 0.0395, n.length > 6 ? 0.0027 : 0.0033, { color: i === 0 ? 'rgba(235,110,100,0.9)' : dim }));
@@ -301,8 +300,10 @@ export function createDeck(quality = 'high') {
   const latch = add(new BoxGeometry(0.014, 0.0035, 0.004), new MeshStandardMaterial({ color: 0x8e939b, roughness: 0.35, metalness: 0.85 }), { name: 'latch', parent: door });
   latch.position.set(0, d.h - 0.0017, 0.0025);
   // holder on the inner face: a ledge for the cassette's bottom edge and two side rails (door-local; the cassette rides here)
-  const ledge = add(new BoxGeometry(CASSETTE.w + 0.006, 0.0045, 0.016), frameMat, { name: 'holderLedge', parent: door });
-  ledge.position.set(0, DECK.holder.y - CASSETTE.h / 2 - 0.0025, DECK.holder.z - 0.001);
+  for (const sx of [-1, 1]) { // two end tabs only: the middle is open so the heads, capstan and pinch roller stay visible
+    const tab = add(new BoxGeometry(0.02, 0.0045, 0.016), frameMat, { name: 'holderLedge', parent: door });
+    tab.position.set(sx * (CASSETTE.w / 2 - 0.008), DECK.holder.y - CASSETTE.h / 2 - 0.0025, DECK.holder.z - 0.001);
+  }
   for (const sx of [-1, 1]) {
     const rail = add(new BoxGeometry(0.0025, 0.03, 0.016), frameMat, { name: 'holderRail', parent: door });
     rail.position.set(sx * (CASSETTE.w / 2 + 0.002), DECK.holder.y - CASSETTE.h / 2 + 0.0125, DECK.holder.z - 0.001);
