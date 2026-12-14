@@ -15,6 +15,15 @@ defaults:
       layout: post
       permalink: /blog/:title/
 
+  - scope:
+      path: round-robin-job-scheduler
+    values:
+      layout: page
+  - scope:
+      path: format-preserving-code-generator
+    values:
+      layout: page
+
 exclude:
   - Gemfile
   - Gemfile.lock

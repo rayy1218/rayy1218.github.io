@@ -368,6 +368,13 @@ body {
   margin-top: 1.25rem;
 }
 
+.prose h1 {
+  color: var(--text-primary);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
 .prose h2,
 .prose h3,
 .prose h4 {
@@ -496,7 +503,7 @@ body {
 
 /* Phone screenshots (filename ends -phone.png) stay phone-sized on wide screens */
 .prose img[src$="-phone.png"] {
-  max-width: 360px;
+  max-width: min(100%, 360px);
   display: block;
   margin-inline: auto;
 }
