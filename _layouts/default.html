@@ -33,6 +33,12 @@
   <!-- Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
+  <script>
+    /* The home desk pushes /blog/<slug>/ entries. After a reload on such a post, Back is a same-document popstate to '/' that this page cannot show:
+       reload so the browser lands on the right view. Loads no desk code. */
+    (function () { var p = location.pathname; addEventListener('popstate', function () { if (location.pathname !== p) location.reload(); }); })();
+  </script>
+
   {% if page.icons %}
   <!-- AOS Animations -->
   <link href="https://unpkg.com/aos@2.3.4/dist/aos.css" rel="stylesheet">
@@ -53,6 +59,7 @@
       <nav class="flex items-center gap-5 sm:gap-6">
         <a href="/resume.html" class="nav-link">Resume</a>
         <a href="https://github.com/rayy1218" target="_blank" rel="noopener noreferrer" class="nav-link">GitHub</a>
+        <a href="/about.html" class="nav-link">About</a>
         <a href="/contact.html" class="nav-link">Contact</a>
       </nav>
     </div>

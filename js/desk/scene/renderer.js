@@ -62,7 +62,7 @@ const FilmShader = {
 };
 
 export function createRenderer({ container, q, reducedMotion }) {
-  const renderer = new WebGLRenderer({ antialias: q.antialias, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ antialias: false, /* the composer's 4x MSAA target does the AA; canvas MSAA is redundant */ powerPreference: 'high-performance' });
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;

@@ -14,6 +14,7 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   let ejecting = null;
   let pushed = false; // the current history entry was pushed by us (so Back undoes it)
   let selfPops = 0; // popstates caused by our own history.back()
+  let dockTok = 0; // a later open or dock click cancels a dock open that is still waiting for an eject
   let from = null; // {slug, keyboard}: the cassette whose proxy button gets focus back when the post closes
   let busy = Promise.resolve(); // every scene.insert/eject runs through here, one at a time
   const run = (fn) => { const p = busy.then(fn); busy = p.catch(() => {}); return p; };
@@ -52,6 +53,7 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   async function open(slug, { fromPop = false, restore = false, source = null } = {}) {
     const s = scene();
     if (!s || !projects().some((p) => p.slug === slug)) return;
+    dockTok++;
     if (opening?.slug === slug) return; // double click
     if (!opening && windows.current?.slug === slug && s.loaded === slug) return;
     if (windows.current && windows.current.kind !== 'post') windows.close(); // before the token: its event bumps nav
@@ -87,7 +89,9 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   }
 
   async function openDock(name, button) {
+    const d = ++dockTok;
     if (windows.current?.kind === 'post' || opening) await close(); // a dock window replaces the post
+    if (d !== dockTok) return; // another dock click or a post open came in meanwhile
     button?.focus?.(); // close() returned focus to the post's opener; the dock window should return to its own button
     await windows.openDock(name);
   }

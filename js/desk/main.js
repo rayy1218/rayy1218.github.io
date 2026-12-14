@@ -83,6 +83,15 @@ function wireDock() {
   });
 }
 
+// While a window is open it covers the scene: tell the scene so it stops rendering continuously.
+function watchCover() {
+  const w = $('windows');
+  if (!w || !scene?.setCovered) return;
+  const sync = () => scene?.setCovered(!!w.querySelector('.win:not(.out)'));
+  new MutationObserver(sync).observe(w, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  sync();
+}
+
 async function boot() {
   // N1: if the head-script watchdog already gave up (slow module load), stay on the plain listing. The login must
   // not come back over it, so nothing below runs. Chosen over a dynamic import because it also keeps three.js
@@ -131,6 +140,7 @@ async function boot() {
     });
     if (window.__deskGaveUp) { made.dispose?.(); return toFallback(); } // watchdog fired while loading
     scene = made;
+    watchCover();
     // Only a user hover (pointer or keyboard focus onto a different cassette) ticks; window.__desk.hover() is silent.
     scene.on('hover', (slug) => { if (slug && slug !== st.hover) sound?.play('hover'); hover(slug); });
     scene.on('select', (slug, info) => nav.open(slug, { source: info?.source }));

@@ -24,7 +24,8 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
 
 #panel .panel-tokyo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #panel .panel-hint {
-  position: absolute; left: 0; right: 0; bottom: 0.9rem; margin: 0; text-align: center;
+  position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; bottom: 0.9rem; margin: 0; text-align: center;
+  padding: 0.25rem 0.75rem; border-radius: 999px; background: rgba(5, 8, 22, 0.72); /* keeps the glyphs from drawing over the caption */
   font: 400 0.7rem var(--mono, ui-monospace, monospace); letter-spacing: 0.14em; text-transform: uppercase;
   color: rgba(190, 215, 255, 0.55); text-shadow: 0 0 10px rgba(80, 140, 255, 0.6); pointer-events: none;
 }

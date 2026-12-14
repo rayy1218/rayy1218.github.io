@@ -31,6 +31,8 @@
 //                                          returns false; that final pose is still drawn, shadows included.
 //   Normal motion:   the loop renders every frame (animated grain) but is paused while the tab is hidden
 //                    (visibilitychange) or the canvas is off-screen (IntersectionObserver), and resumes on return.
+//   Window open:     scene.setCovered(true) (main.js, while a post/dock window is open) behaves like reduced motion: on-demand only.
+//   Idle visible:    normal motion renders at most GRAIN_FPS (24) frames/s unless something moves.
 //   Reduced motion:  no continuous loop. A frame is rendered only on demand: ctx.requestRender(), a resize, or while any
 //                    update function returns true. Grain is static.
 //   Shadows:         renderer.shadowMap.autoUpdate is false. Shadow maps are re-rendered on the first frame, on resize,
@@ -41,7 +43,7 @@ import { Scene, Box3, Vector3, Quaternion } from 'three';
 import { createRenderer, qualitySettings } from './renderer.js';
 import { createCamera } from './camera.js';
 import { buildRoom } from './room.js';
-import { nextFrameDecision } from './loop.js';
+import { nextFrameDecision, GRAIN_FPS } from './loop.js';
 import { populateShelf } from './shelf.js';
 import { labelFontsReady, labelFontLoaded } from './label.js';
 import { createDeck } from './deck.js';
@@ -59,7 +61,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
   const scene = new Scene();
   const listeners = { hover: [], select: [] };
   const updates = new Set();
-  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, loader = null, interaction = null;
+  let covered = false, lastRender = -1e9, disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, loader = null, interaction = null;
   let tabVisible = typeof document === 'undefined' || !document.hidden, onScreen = true;
   let rend = null, cam = null, ro = null, io = null, canvasEl = null;
   let size = { w: 0, h: 0 };
@@ -84,11 +86,13 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     const moving = cam.update(dt);
     let active = false;
     for (const fn of updates) if (fn(dt, now / 1000)) active = true;
-    const d = nextFrameDecision({ active, wasActive, moving, dirty, shadowsDirty, reducedMotion });
+    const grainDue = now - lastRender >= 1000 / GRAIN_FPS - 4; // the grain is the only thing animating when idle: cap it
+    const d = nextFrameDecision({ active, wasActive, moving, dirty, shadowsDirty, reducedMotion, covered, grainDue });
     wasActive = active;
     if (d.render) {
       if (d.shadows) { rend.renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
       rend.render(now / 1000);
+      lastRender = now;
       dirty = false;
     }
     if (d.schedule) raf = requestAnimationFrame(frame);
@@ -208,6 +212,9 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     insert: (slug) => loader.insert(slug).finally(() => interaction?.refresh()),   // see loader.js: serialised, resolves when the motion has finished
     focusCassette: (slug, opts) => interaction.focusProxy(slug, opts), // Task 10a: focus a cassette's proxy button, {ring} forces the keyboard ring on/off
     eject: () => loader.eject().finally(() => interaction?.refresh()),
+    // An opaque window covers the scene: stop the continuous loop (render on demand only) until it is uncovered.
+    setCovered(c) { c = !!c; if (c === covered) return; covered = c; if (!covered) dirty = true; start(); },
+    get covered() { return covered; },
     get loaded() { return loader ? loader.loaded : null; },
     get hover() { return interaction ? interaction.hover : null; },
     get ctx() { return ctx; },

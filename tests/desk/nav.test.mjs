@@ -266,3 +266,13 @@ test('a dock window over a post: focus ends on the dock button, not the cassette
   await r.nav.openDock('about', { focus: () => order.push('dock') });
   assert.deepEqual(order, ['cassette a', 'dock']);
 });
+
+test('two dock clicks while the eject of an open post runs: the later one wins, the stale one is dropped', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  const about = r.nav.openDock('about');
+  const resume = r.nav.openDock('resume');
+  await Promise.all([about, resume]);
+  await settle();
+  assert.equal(r.windows.current.kind, 'resume');
+});

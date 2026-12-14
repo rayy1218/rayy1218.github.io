@@ -104,3 +104,24 @@ test('side panel decision: one query, mirrored as a class on <html>, live on cha
   assert.ok(!classes.has('desk-side-panel') && listener === null);
   assert.equal(trackSidePanel({}).matches, false, 'no matchMedia: sheet layout');
 });
+
+test('loop policy: covered scene renders on demand only; idle grain is capped; hidden never renders', async () => {
+  const { nextFrameDecision, GRAIN_FPS } = await import('../../js/desk/scene/loop.js');
+  assert.equal(GRAIN_FPS, 24);
+  // idle, visible: only when the grain is due; keeps polling
+  assert.deepEqual(nextFrameDecision({ grainDue: true }), { render: true, shadows: false, schedule: true });
+  assert.deepEqual(nextFrameDecision({ grainDue: false }), { render: false, shadows: false, schedule: true });
+  // covered: nothing renders or schedules by itself, grain or not
+  assert.deepEqual(nextFrameDecision({ covered: true, grainDue: true }), { render: false, shadows: false, schedule: false });
+  // ...but on-demand work still draws: dirty, moving, an updater, the settle tick
+  assert.equal(nextFrameDecision({ covered: true, dirty: true }).render, true);
+  assert.equal(nextFrameDecision({ covered: true, moving: true }).schedule, true);
+  const act = nextFrameDecision({ covered: true, active: true, grainDue: false });
+  assert.deepEqual([act.render, act.shadows, act.schedule], [true, true, true]);
+  assert.equal(nextFrameDecision({ covered: true, wasActive: true, active: false }).render, true);
+  // a moving camera or updater keeps full rate even when the grain is not due
+  assert.equal(nextFrameDecision({ moving: true, grainDue: false }).render, true);
+  assert.deepEqual(nextFrameDecision({ hidden: true, dirty: true, grainDue: true }), { render: false, shadows: false, schedule: false });
+  // reduced motion is unchanged
+  assert.deepEqual(nextFrameDecision({ reducedMotion: true }), { render: false, shadows: false, schedule: false });
+});

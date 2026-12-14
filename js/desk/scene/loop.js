@@ -7,6 +7,8 @@
 //   dirty         ctx.requestRender() / resize / invalidateShadows() asked for a frame
 //   shadowsDirty  ctx.invalidateShadows() / resize / first frame
 //   reducedMotion no continuous loop: render only on demand
+//   covered       an opaque window covers the scene: behave like reducedMotion (render on demand only)
+//   grainDue      normal motion, nothing else going on: the animated film grain is due a new frame (caller caps it at GRAIN_FPS)
 //   hidden        tab hidden or canvas off-screen: never render, never schedule
 // Output:
 //   render    draw a frame now
@@ -14,13 +16,16 @@
 //   schedule  request another tick afterwards
 // Settle rule: the tick on which the last updater returns false still renders, with shadows refreshed (the updater has
 // just applied its final pose), then the loop idles (reduced motion) or carries on (normal motion).
-export function nextFrameDecision({ active = false, wasActive = false, moving = false, dirty = false, shadowsDirty = false, reducedMotion = false, hidden = false }) {
+export const GRAIN_FPS = 24; // idle-visible frames per second: only the grain animates then, so there is no point in 60
+
+export function nextFrameDecision({ active = false, wasActive = false, moving = false, dirty = false, shadowsDirty = false, reducedMotion = false, covered = false, grainDue = true, hidden = false }) {
   if (hidden) return { render: false, shadows: false, schedule: false };
   const settle = wasActive && !active;
-  const render = !reducedMotion || dirty || moving || active || settle;
+  const onDemand = reducedMotion || covered;
+  const render = (!onDemand && grainDue) || dirty || moving || active || settle;
   return {
     render,
     shadows: render && (shadowsDirty || active || settle),
-    schedule: !reducedMotion || moving || active,
+    schedule: !onDemand || moving || active,
   };
 }

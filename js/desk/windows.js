@@ -45,7 +45,6 @@ export function extractContent(html) {
 
 const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' };
 
-// First <h1> as plain text, '' when missing.
 // Selector for a footnote-style "#id" link, or null for a bare "#". Ids may hold quotes, colons, digits first, percent escapes.
 export function fragmentSelector(href) {
   let id = String(href ?? '').slice(1);
@@ -55,6 +54,7 @@ export function fragmentSelector(href) {
   return `[id="${id.replace(/["\\]/g, '\\$&')}"]`; // attribute form is valid for any id
 }
 
+// First <h1> as plain text, '' when missing.
 export function extractTitle(html) {
   const m = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(String(html ?? ''));
   if (!m) return '';
@@ -69,6 +69,7 @@ export function createWindows({ root } = {}) {
   let el = null;
   let opener = null;
   let uid = 0;
+  const baseTitle = doc?.title; // restored on close; a post window sets '<Title> | Ray Tham' so history entries and bookmarks are named
 
   async function page(url) {
     if (cache.has(url)) return cache.get(url);
@@ -189,6 +190,7 @@ export function createWindows({ root } = {}) {
       const html = await page(url);
       if (mine !== token || !current) return;
       fill(win, title || extractTitle(html) || slug, pick(html));
+      if (kind === 'post' && doc && typeof baseTitle === 'string') doc.title = `${title || extractTitle(html) || slug} | Ray Tham`;
     } catch (err) {
       if (mine !== token || !current) return;
       console.warn('desk: window content failed', url, err?.message ?? err);
@@ -209,6 +211,7 @@ export function createWindows({ root } = {}) {
       if (!current) return;
       current = null;
       token++;
+      if (doc && typeof baseTitle === 'string') doc.title = baseTitle;
       doc.removeEventListener('keydown', onKey);
       const gone = el;
       el = null;

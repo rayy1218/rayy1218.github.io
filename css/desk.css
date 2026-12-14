@@ -181,6 +181,13 @@ html.desk-login #dock { opacity: 0; visibility: hidden; }
 }
 .win-close:hover { color: var(--cream); border-color: var(--lamp); background: rgba(255, 178, 92, 0.1); }
 .win-close:focus-visible, .win-body:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.win { color-scheme: dark; }
+.win-body, .win-prose pre, .win-prose table { scrollbar-width: thin; scrollbar-color: rgba(150, 190, 255, 0.28) transparent; }
+.win-body::-webkit-scrollbar, .win-prose pre::-webkit-scrollbar, .win-prose table::-webkit-scrollbar { width: 6px; height: 6px; }
+.win-body::-webkit-scrollbar-track, .win-prose pre::-webkit-scrollbar-track, .win-prose table::-webkit-scrollbar-track { background: transparent; }
+.win-body::-webkit-scrollbar-thumb, .win-prose pre::-webkit-scrollbar-thumb, .win-prose table::-webkit-scrollbar-thumb { background: rgba(150, 190, 255, 0.26); border-radius: 3px; }
+.win-prose i[data-lucide] { display: none; } /* lucide is not loaded on the desk: an empty icon slot would leave a gap */
+.win-prose .glass-card h3 { margin: 0 0 0.75rem; }
 .win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem 1.75rem; }
 .win-note { margin: 0; color: var(--text-2); font: 400 0.95rem var(--mono); }
 .win-note a { color: var(--lamp); }
