@@ -9,6 +9,7 @@ const DOCK = {
 };
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const FADE_MS = 200;
+const DOCK_TITLES = new Set(Object.values(DOCK).map((d) => d.title));
 
 // Inner HTML of the first element matching `openRe`, balancing nested <tag> elements. null when absent.
 function innerOf(html, openRe, tag) {
@@ -74,7 +75,6 @@ export function createWindows({ root } = {}) {
     const win = doc.createElement('section');
     win.className = 'win';
     win.setAttribute('role', 'dialog');
-    win.setAttribute('aria-modal', 'true');
     win.setAttribute('aria-labelledby', id);
     win.tabIndex = -1;
     win.innerHTML =
@@ -85,24 +85,37 @@ export function createWindows({ root } = {}) {
     h.id = id;
     h.textContent = title;
     win.querySelector('.win-close').addEventListener('click', () => api.close());
-    win.addEventListener('keydown', trap);
+    win.querySelector('.win-body').addEventListener('click', fragmentClick);
     return win;
   }
 
+  // The window is non-modal (the dock stays usable), so Tab cycles through the window and then the dock.
   function trap(e) {
-    if (e.key !== 'Tab' || !el) return;
-    const items = [...el.querySelectorAll(FOCUSABLE)].filter((n) => !n.hidden && n.getClientRects().length);
+    if (e.key !== 'Tab' || !el || !current) return;
+    const dock = doc.getElementById('dock');
+    const visible = (n) => !n.hidden && n.getClientRects().length;
+    const items = [...el.querySelectorAll(FOCUSABLE), ...(dock ? dock.querySelectorAll(FOCUSABLE) : [])].filter(visible);
     if (!items.length) { e.preventDefault(); el.focus(); return; }
     const first = items[0];
     const last = items[items.length - 1];
     const at = doc.activeElement;
     if (e.shiftKey && (at === first || at === el)) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
-    else if (!el.contains(at)) { e.preventDefault(); first.focus(); }
+    else if (!items.includes(at) && at !== el) { e.preventDefault(); first.focus(); }
+  }
+
+  // In-page links (footnotes) scroll inside the window; they must not change the URL or the history model.
+  function fragmentClick(e) {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a) return;
+    e.preventDefault();
+    const t = el?.querySelector(`[id="${a.getAttribute('href').slice(1).replace(/"/g, '')}"]`);
+    t?.scrollIntoView?.({ block: 'start' });
   }
 
   function onKey(e) {
     if (e.key === 'Escape' && current && !e.defaultPrevented) { e.preventDefault(); api.close(); }
+    else trap(e);
   }
 
   function show(title, loadingKey) {
@@ -125,7 +138,16 @@ export function createWindows({ root } = {}) {
     const body = win.querySelector('.win-body');
     const tpl = doc.createElement('template');
     tpl.innerHTML = html;
-    tpl.content.querySelectorAll('script, style, link').forEach((n) => n.remove());
+    tpl.content.querySelectorAll('script, style, link, base, meta, iframe, object, embed').forEach((n) => n.remove());
+    for (const n of tpl.content.querySelectorAll('*')) {
+      for (const a of [...n.attributes]) if (/^on/i.test(a.name)) n.removeAttribute(a.name);
+      if (n.id) n.id = `win-${n.id}`; // kramdown heading ids must not collide with #login, #scene, #dock...
+      const h = n.getAttribute('href');
+      if (h && h.startsWith('#') && h.length > 1) n.setAttribute('href', `#win-${h.slice(1)}`);
+    }
+    // The title bar already names a dock window: drop a leading <h1> that repeats it.
+    const h1 = tpl.content.querySelector('h1');
+    if (h1 && title && h1.textContent.trim().toLowerCase() === title.toLowerCase() && DOCK_TITLES.has(title)) h1.remove();
     body.textContent = '';
     const wrap = doc.createElement('div');
     wrap.className = 'prose win-prose';

@@ -4,6 +4,8 @@
 const KEY = 'desk.muted';
 const DB24 = 0.063; // -24 dB
 
+// Contract extension (additive, ruled acceptable): optional 2nd parameter `AudioCtor` injects an AudioContext
+// constructor (null disables audio); it exists for unit tests and defaults to the browser AudioContext.
 export function createSound(storage, AudioCtor) {
   let store = storage;
   if (store === undefined) { try { store = globalThis.localStorage; } catch { store = null; } }

@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createNav } from '../../js/desk/nav.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Slow scene: insert/eject take 40 ms; loaded is set when an insert ends and cleared when an eject ends.
+// It records overlapping calls, which the real scene must never receive.
+function rig() {
+  const log = [];
+  let active = 0;
+  let overlap = 0;
+  const scene = {
+    loaded: null,
+    async insert(slug) {
+      if (active++) overlap++;
+      log.push(`insert ${slug}`);
+      await wait(40);
+      if (this.loaded) log.push('swap-eject');
+      this.loaded = slug;
+      active--;
+    },
+    async eject() {
+      if (active++) overlap++;
+      log.push('eject');
+      await wait(40);
+      this.loaded = null;
+      active--;
+    },
+  };
+  const entries = [{ state: null, path: '/' }];
+  let at = 0;
+  const loc = { get pathname() { return entries[at].path; } };
+  let nav;
+  const hist = {
+    get length() { return entries.length; },
+    get state() { return entries[at].state; },
+    pushState(state, _t, path) { entries.length = at + 1; entries.push({ state, path }); at++; },
+    replaceState(state, _t, path) { entries[at] = { state, path }; },
+    back() { if (at > 0) { at--; setTimeout(() => nav.popstate(), 5); } },
+  };
+  const sounds = [];
+  const sound = { play: (n) => sounds.push(n) };
+  const windows = {
+    current: null,
+    async openPost(slug) { await wait(10); this.current = { kind: 'post', slug }; },
+    async openDock(kind) { this.current = { kind }; },
+    close() { if (!this.current) return; this.current = null; nav.afterClose(); },
+  };
+  nav = createNav({ scene: () => scene, projects: () => [{ slug: 'a' }, { slug: 'b' }], windows, sound, hist, loc });
+  return { nav, scene, windows, hist, loc, log, sounds, get overlap() { return overlap; }, entries, get at() { return at; } };
+}
+
+const settle = () => wait(250);
+
+test('open then close ends ejected, URL / and one eject sound', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  assert.equal(r.loc.pathname, '/blog/a/');
+  assert.equal(r.windows.current.slug, 'a');
+  await r.nav.close();
+  await settle();
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.scene.loaded, null);
+  assert.equal(r.sounds.filter((s) => s === 'eject').length, 1, 'eject sound exactly once per close');
+  assert.equal(r.overlap, 0);
+});
+
+test('Esc or Eject during an insert cancels the open: tape returns, no window, URL /', async () => {
+  const r = rig();
+  const p = r.nav.open('a');
+  await wait(15);
+  r.nav.escape();
+  await p;
+  await settle();
+  assert.equal(r.windows.current, null);
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.scene.loaded, null);
+  assert.equal(r.entries.length, 1, 'no history entry pushed');
+  assert.equal(r.overlap, 0);
+  assert.equal(r.sounds.filter((s) => s === 'insert').length, 0);
+});
+
+test('double open of the same slug inserts once', async () => {
+  const r = rig();
+  await Promise.all([r.nav.open('a'), r.nav.open('a')]);
+  assert.equal(r.log.filter((l) => l === 'insert a').length, 1);
+  assert.equal(r.sounds.filter((s) => s === 'insert').length, 1);
+  assert.equal(r.entries.length, 2);
+});
+
+test('A then B swap never overlaps scene calls and keeps one history entry', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  await r.nav.open('b');
+  assert.equal(r.overlap, 0);
+  assert.equal(r.windows.current.slug, 'b');
+  assert.equal(r.entries.length, 2);
+  assert.equal(r.loc.pathname, '/blog/b/');
+});
+
+test('open B while A is still inserting cancels A, no overlap', async () => {
+  const r = rig();
+  const a = r.nav.open('a');
+  await wait(10);
+  const b = r.nav.open('b');
+  await Promise.all([a, b]);
+  assert.equal(r.overlap, 0);
+  assert.equal(r.windows.current.slug, 'b');
+  assert.equal(r.scene.loaded, 'b');
+  assert.equal(r.log.includes('insert a'), true);
+});
+
+test('Back during a swap closes everything and does not push B', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  const b = r.nav.open('b');
+  await wait(15);
+  r.hist.back();
+  await b;
+  await settle();
+  assert.equal(r.windows.current, null);
+  assert.equal(r.scene.loaded, null);
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.overlap, 0);
+  assert.equal(r.sounds.filter((s) => s === 'eject').length, 1);
+});
+
+test('Esc close plus its history.back() popstate plays the eject sound once', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  await r.nav.close();
+  await settle();
+  assert.equal(r.sounds.filter((s) => s === 'eject').length, 1);
+  assert.equal(r.at, 0);
+});
+
+test('close() then open B at once: the delayed popstate from close does not cancel B', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  const c = r.nav.close();
+  const b = r.nav.open('b');
+  await Promise.all([c, b]);
+  await settle();
+  assert.equal(r.windows.current?.slug, 'b');
+  assert.equal(r.scene.loaded, 'b');
+  assert.equal(r.overlap, 0);
+});
+
+test('Back after open closes the window', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  r.hist.back();
+  await settle();
+  assert.equal(r.windows.current, null);
+});
+
+test('boot restore: "/" carrying {slug} reopens that post and close replaces the URL', async () => {
+  const r = rig();
+  r.hist.replaceState({ slug: 'a' }, '', '/');
+  await r.nav.open('a', { restore: true });
+  assert.equal(r.windows.current.slug, 'a');
+  assert.equal(r.loc.pathname, '/blog/a/');
+  assert.equal(r.entries.length, 1);
+  await r.nav.close();
+  await settle();
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.entries.length, 1);
+  assert.equal(r.hist.state, null);
+});
+
+test('dock window over a post ejects the tape and resets the URL', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  await r.nav.openDock('about');
+  await settle();
+  assert.equal(r.windows.current.kind, 'about');
+  assert.equal(r.scene.loaded, null);
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.overlap, 0);
+});

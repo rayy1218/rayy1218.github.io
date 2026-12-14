@@ -9,5 +9,5 @@ title: "About"
 <h2 id="credits">Credits</h2>
 
 <ul>
-{% for c in site.data.credits %}  <li><a href="{{ c.source_url }}" target="_blank" rel="noopener noreferrer">{{ c.name }}</a> by {{ c.author }} ({{ c.licence }})</li>
+{% for c in site.data.credits %}  <li><a href="{{ c.source_url | escape }}" target="_blank" rel="noopener noreferrer">{{ c.name | escape }}</a> by {{ c.author | escape }} ({{ c.licence | escape }})</li>
 {% endfor %}</ul>
