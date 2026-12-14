@@ -4,6 +4,8 @@ import { formatClock } from './clock.js';
 
 const FLAG = 'desk.loggedIn';
 const DOTS = 14;
+// While the login is up nothing behind it may take focus or clicks: the scene (with its proxy buttons), the panel and the dock are inert + aria-hidden.
+const BEHIND = '#scene, #panel, #dock';
 
 export function shouldShowLogin(storage) {
   try { return (storage ?? globalThis.sessionStorage).getItem(FLAG) !== '1'; } catch { return true; }
@@ -57,8 +59,16 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
     } catch { /* cosmetic only */ }
   }
 
+  const behind = (on) => {
+    for (const n of doc?.querySelectorAll?.(BEHIND) ?? []) {
+      n.inert = on;
+      if (on) n.setAttribute('aria-hidden', 'true'); else n.removeAttribute('aria-hidden');
+    }
+  };
+
   function teardown() {
     shown = false;
+    behind(false);
     if (timer) clearInterval(timer);
     if (onKey) doc?.removeEventListener?.('keydown', onKey);
     try { store?.setItem(FLAG, '1'); } catch { /* storage blocked: login just shows again next time */ }
@@ -113,6 +123,7 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
 
   if (shown) {
     html?.classList.add('desk-login');
+    behind(true);
     tick();
     timer = setInterval(tick, 1000);
     timer.unref?.();

@@ -33,9 +33,11 @@ function fakeRoot() {
   const root = el();
   const docListeners = {};
   root.ownerDocument = { documentElement: html, addEventListener(t, f) { docListeners[t] = f; }, removeEventListener(t) { delete docListeners[t]; }, docListeners };
+  const behind = ['scene', 'panel', 'dock'].map(() => ({ inert: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, removeAttribute(k) { delete this.attrs[k]; } }));
+  root.ownerDocument.querySelectorAll = (s) => (s === '#scene, #panel, #dock' ? behind : []);
   root.querySelectorAll = (s) => (s === '.login-dot' ? dots : []);
   root.querySelector = (s) => parts[s.match(/data-login="(\w+)"/)?.[1]] ?? null;
-  return { root, dots, parts, html, docListeners };
+  return { root, dots, parts, html, docListeners, behind };
 }
 
 test('setProgress fills dots', () => {
@@ -97,4 +99,22 @@ test('blocked storage does not throw', () => {
   const l = createLogin({ root: f.root, onUnlock() {}, storage: bad });
   l.setReady(); l.unlock();
   assert.equal(l.isShown, false);
+});
+
+test('scene, panel and dock are inert + aria-hidden while the login shows, released on unlock and on failure, never set when skipped', () => {
+  const quiet = (f) => f.behind.every((n) => n.inert === false && !('aria-hidden' in n.attrs));
+  const f = fakeRoot();
+  const l = createLogin({ root: f.root, onUnlock() {}, storage: store(null) });
+  assert.ok(f.behind.every((n) => n.inert === true && n.attrs['aria-hidden'] === 'true'));
+  l.setReady();
+  assert.ok(f.behind.every((n) => n.inert), 'still inert once ready, until the user logs in');
+  l.unlock();
+  assert.ok(quiet(f));
+  const g = fakeRoot();
+  const m = createLogin({ root: g.root, onUnlock() {}, storage: store(null) });
+  m.setFailed();
+  assert.ok(quiet(g));
+  const h = fakeRoot();
+  createLogin({ root: h.root, onUnlock() {}, storage: store('1') });
+  assert.ok(quiet(h));
 });
