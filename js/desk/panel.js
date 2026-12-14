@@ -101,6 +101,7 @@ export function createPanel({ root, imageUrl } = {}) {
     clearTimeout(liveTimer);
     liveTimer = setTimeout(() => { live.textContent = p ? [p.title, p.dateLabel].filter(Boolean).join(', ') : ''; }, LIVE_MS);
     view.hidden = !p;
+    view.scrollTop = 0; // a new project always starts at its title
     hint.hidden = !!p;
     root.dataset.view = p ? 'project' : 'idle';
     syncLoop();

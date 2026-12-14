@@ -17,6 +17,10 @@ export const CAMERA = {
   dolly: { position: new Vector3(0, -0.06, -0.3), target: new Vector3(0, -0.1, 0.08) }, // full dolly offsets: eases in during insert, back on eject
 };
 
+// The side panel (css/desk-panel.css mirrors this query) only exists in wide landscape viewports. There the camera must not slide the framing
+// towards the panel, so the shelf stays clear of it including a hovered (lifted) cassette; in the bottom-sheet layouts the shelf is centred instead.
+export const SIDE_PANEL_QUERY = '(min-width: 768px) and (min-aspect-ratio: 5/4)';
+
 export function createCamera({ reducedMotion, coarse = false }) {
   const camera = new PerspectiveCamera(CAMERA.fov, 1.6, 0.05, 30);
   const base = new Quaternion();
@@ -44,7 +48,8 @@ export function createCamera({ reducedMotion, coarse = false }) {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     dollyScale = Math.min(1, aspect / CAMERA.refAspect); // narrow screens keep the shelf in view: the dolly shrinks with the aspect
-    shift = CAMERA.shelfShiftX * Math.min(1, Math.max(0, (CAMERA.refAspect - aspect) / CAMERA.refAspect) * 2);
+    const side = typeof window !== 'undefined' && !!window.matchMedia?.(SIDE_PANEL_QUERY).matches;
+    shift = side ? 0 : CAMERA.shelfShiftX * Math.min(1, Math.max(0, (CAMERA.refAspect - aspect) / CAMERA.refAspect) * 2);
     pose();
   }
 

@@ -6,7 +6,7 @@
  *   --panel-w       clamp(230px, 27vw, 520px)  panel width on desktop (right third of the viewport, as in Ray's sketch; narrower on 768-1000 px so it never covers a cassette)
  *   --panel-top     5.5rem   top edge on desktop
  *   --panel-bottom  7rem     bottom edge on desktop (clears the dock)
- *   --panel-h-phone 192px    bottom sheet height on phones (< 768px); default shrinks on short phones so it stays under the deck
+ *   --panel-h-phone 192px    bottom sheet height on phones (sheet layout, see the breakpoint note below); default shrinks on short phones so it stays under the deck
  * Uses --font / --mono / --accent / --text-2 from desk.css when present.
  */
 #panel {
@@ -38,6 +38,11 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
 }
 #panel .panel-project[hidden] { display: none; }
 #panel .panel-project > * { flex-shrink: 0; }
+#panel .panel-project { scrollbar-width: thin; scrollbar-color: rgba(150, 190, 255, 0.28) transparent; }
+#panel .panel-project::-webkit-scrollbar { width: 6px; }
+#panel .panel-project::-webkit-scrollbar-track { background: transparent; }
+#panel .panel-project::-webkit-scrollbar-thumb { background: rgba(150, 190, 255, 0.26); border-radius: 3px; }
+#panel .panel-project::-webkit-scrollbar-thumb:hover { background: rgba(150, 190, 255, 0.45); }
 #panel .panel-project > :first-child { margin-top: auto; } /* bottom-aligned while it fits, top-aligned and scrollable when it does not */
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 #panel .panel-title { margin: 0; font: 600 clamp(1.4rem, 2.1vw, 1.9rem)/1.15 var(--font, Inter, system-ui, sans-serif); color: #fff; text-shadow: 0 0 18px rgba(90, 150, 255, 0.45); }
@@ -55,8 +60,13 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
 }
 #panel .panel-link:hover, #panel .panel-link:focus-visible { background: rgba(79, 227, 255, 0.18); border-color: #4fe3ff; outline: none; }
 
-/* Phones: a bottom sheet under the deck, above the dock. The deck door and the dock stay uncovered. */
-@media (max-width: 767px) {
+/* Bottom sheet under the deck, above the dock (deck door and dock stay uncovered) instead of the side panel when the side panel could not clear the shelf.
+ * Breakpoint, from the real camera geometry (measured with the 20 mm hover lift applied): the side panel is used only for width >= 768px AND aspect >= 5/4
+ * (SIDE_PANEL_QUERY in js/desk/scene/camera.js is the same query). In that layout the camera does not slide the framing towards the panel (shift 0), which
+ * leaves the rightmost lifted cassette >= ~25 px clear of the panel at 768x600; without that shift it overlapped by 2-60 px below ~820 px wide.
+ * Portrait tablets, phones and squarish windows (aspect < 5/4) get the sheet: there the widened fov pushes the shelf under the side panel.
+ * Verified by the panel smoke check at 768x1024, 768x600, 800x600, 820x640, 1024x700, 1280x800, 390x844, 360x640. */
+@media (max-width: 767px), (max-aspect-ratio: 1249/1000) {
   #panel {
     left: 0.75rem; right: 0.75rem; top: auto; width: auto; min-width: 0; max-width: none;
     bottom: calc(var(--dock-h, 64px) + 0.9rem + env(safe-area-inset-bottom, 0px));
