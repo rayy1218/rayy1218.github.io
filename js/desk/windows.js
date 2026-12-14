@@ -109,8 +109,11 @@ export function createWindows({ root } = {}) {
     const a = e.target.closest?.('a[href^="#"]');
     if (!a) return;
     e.preventDefault();
-    const t = el?.querySelector(`[id="${a.getAttribute('href').slice(1).replace(/"/g, '')}"]`);
-    t?.scrollIntoView?.({ block: 'start' });
+    let id = a.getAttribute('href').slice(1);
+    try { id = decodeURIComponent(id); } catch { /* keep the raw id */ }
+    if (!id) return;
+    const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/[^\w-]/g, '\\$&');
+    el?.querySelector(`#${esc}`)?.scrollIntoView?.({ block: 'start' });
   }
 
   function onKey(e) {

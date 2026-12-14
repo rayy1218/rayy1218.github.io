@@ -37,7 +37,9 @@ function rig() {
     get state() { return entries[at].state; },
     pushState(state, _t, path) { entries.length = at + 1; entries.push({ state, path }); at++; },
     replaceState(state, _t, path) { entries[at] = { state, path }; },
-    back() { if (at > 0) { at--; setTimeout(() => nav.popstate(), 5); } },
+    forward() { if (at < entries.length - 1) at++; },
+    // Like a browser: the location changes and popstate fires later, not synchronously.
+    back() { setTimeout(() => { if (at > 0) { at--; nav.popstate(); } }, 5); },
   };
   const sounds = [];
   const sound = { play: (n) => sounds.push(n) };
@@ -178,4 +180,17 @@ test('dock window over a post ejects the tape and resets the URL', async () => {
   assert.equal(r.scene.loaded, null);
   assert.equal(r.loc.pathname, '/');
   assert.equal(r.overlap, 0);
+});
+
+test('double Eject before the browser processes back() keeps the forward post entry', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  const first = r.nav.close();
+  r.nav.afterClose(); // a second Eject click while history.back() is still pending
+  await first;
+  await settle();
+  assert.equal(r.loc.pathname, '/');
+  assert.equal(r.entries[1].path, '/blog/a/', 'forward entry must still be the post');
+  r.hist.forward();
+  assert.equal(r.loc.pathname, '/blog/a/');
 });

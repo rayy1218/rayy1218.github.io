@@ -16,6 +16,7 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   // Back to '/': undo our own pushState with history.back(), otherwise replace (so Back never reopens the post).
   function resetUrl() {
     if (!onPost()) { pushed = false; return; }
+    if (selfPops > 0) return; // our history.back() is still pending: the location has not moved yet
     if (pushed) { pushed = false; selfPops++; hist.back(); } else hist.replaceState(null, '', pathFor(null));
   }
 
