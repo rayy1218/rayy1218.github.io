@@ -1,0 +1,16 @@
+{%- assign p = include.post -%}
+<article class="glass-card post-card p-6 sm:p-8">
+  <p class="font-mono text-xs text-text-muted mb-2">{{ p.date | date: "%b %Y" }}</p>
+  <h2 class="text-xl sm:text-2xl font-semibold mb-3"><a href="{{ p.url }}" class="post-card-title">{{ p.title }}</a></h2>
+  <p class="text-text-secondary mb-4">{{ p.summary | strip_newlines | strip }}</p>
+  {% if p.stack %}
+  <div class="flex flex-wrap gap-2 mb-5">
+    {% for item in p.stack %}<span class="tech-tag">{{ item }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-sm">
+    {% if p.demo %}<a href="{{ p.demo }}" target="_blank" rel="noopener" class="text-text-secondary hover:text-neon-cyan">Live demo &nearr;</a>{% endif %}
+    {% if p.code %}<a href="{{ p.code }}" target="_blank" rel="noopener" class="text-text-secondary hover:text-neon-cyan">Code &nearr;</a>{% endif %}
+    <a href="{{ p.url }}" class="text-neon-cyan hover:underline">Read the post &rarr;</a>
+  </div>
+</article>

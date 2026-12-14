@@ -1,0 +1,25 @@
+title: Ray Tham
+description: Full-stack developer. Notes on the projects I build.
+url: https://rayy1218.github.io
+
+plugins:
+  - jekyll-redirect-from
+  - jekyll-feed
+
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+      permalink: /blog/:title/
+
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  - .bundle
+  - .superpowers
+  - README.md
+  - "*/README.md"
+  - "*/LICENSE"

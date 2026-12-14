@@ -1,0 +1,30 @@
+---
+layout: default
+---
+<main class="pt-28 pb-8">
+  <div class="max-w-3xl mx-auto px-4 sm:px-6">
+    <a href="/" class="back-link">&larr; All posts</a>
+
+    <header class="mt-8 mb-10">
+      <p class="font-mono text-sm text-text-muted mb-3">{{ page.date | date: "%B %Y" }}</p>
+      <h1 class="text-3xl sm:text-5xl font-bold leading-tight mb-5">{{ page.title }}</h1>
+      {% if page.stack %}
+      <div class="flex flex-wrap gap-2 mb-5">
+        {% for item in page.stack %}<span class="tech-tag">{{ item }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if page.demo or page.code %}
+      <div class="flex flex-wrap gap-x-6 gap-y-2 font-mono text-sm">
+        {% if page.demo %}<a href="{{ page.demo }}" target="_blank" rel="noopener" class="text-neon-cyan hover:underline">Live demo &nearr;</a>{% endif %}
+        {% if page.code %}<a href="{{ page.code }}" target="_blank" rel="noopener" class="text-neon-cyan hover:underline">Code &nearr;</a>{% endif %}
+      </div>
+      {% endif %}
+    </header>
+
+    <article class="prose">
+      {{ content }}
+    </article>
+
+    <p class="mt-16"><a href="/" class="back-link">&larr; All posts</a></p>
+  </div>
+</main>
