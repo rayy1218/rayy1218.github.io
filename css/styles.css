@@ -5,37 +5,31 @@
 
 /* CSS Variables */
 :root {
-  /* Background Colors */
-  --bg-deep: #0a0a0f;
-  --bg-card: #12121a;
-  --bg-elevated: #1a1a2e;
+  /* Legacy names kept for the rules below; the values come from tokens.css (night palette) */
+  --bg-deep: var(--night-1);
+  --bg-card: var(--panel);
+  --bg-elevated: var(--panel-2);
 
-  /* Neon Accent Colors */
-  --neon-cyan: #00d4ff;
-  --neon-purple: #a855f7;
-  --neon-pink: #ec4899;
+  --neon-cyan: var(--window);
+  --neon-purple: var(--lamp);
+  --neon-pink: var(--rose);
 
-  /* Text Colors */
-  --text-primary: #ffffff;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
+  --text-primary: var(--cream);
+  --text-secondary: var(--soft);
+  --text-muted: var(--text-3);
 
-  /* Gradients */
-  --gradient-primary: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
-  --gradient-secondary: linear-gradient(135deg, var(--neon-purple), var(--neon-pink));
-  --gradient-text: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple), var(--neon-pink));
+  --gradient-primary: linear-gradient(135deg, var(--window), var(--lamp));
+  --gradient-secondary: linear-gradient(135deg, var(--lamp), var(--rose));
+  --gradient-text: linear-gradient(90deg, var(--window), var(--cream), var(--lamp));
 
-  /* Glassmorphism */
-  --glass-bg: rgba(18, 18, 26, 0.8);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-bg: rgb(var(--panel-rgb) / 0.78);
+  --glass-border: rgb(var(--window-rgb) / 0.16);
   --glass-blur: blur(12px);
 
-  /* Shadows */
-  --shadow-glow-cyan: 0 0 20px rgba(0, 212, 255, 0.3);
-  --shadow-glow-purple: 0 0 20px rgba(168, 85, 247, 0.3);
-  --shadow-glow-pink: 0 0 20px rgba(236, 72, 153, 0.3);
+  --shadow-glow-cyan: 0 0 20px rgb(var(--window-rgb) / 0.25);
+  --shadow-glow-purple: 0 0 20px rgb(var(--lamp-rgb) / 0.25);
+  --shadow-glow-pink: 0 0 20px rgb(var(--rose-rgb) / 0.25);
 
-  /* Transitions */
   --transition-fast: 0.2s ease;
   --transition-normal: 0.3s ease;
   --transition-slow: 0.5s ease;
@@ -55,11 +49,42 @@ html {
 
 body {
   font-family: 'Inter', sans-serif;
-  background-color: var(--bg-deep);
-  color: var(--text-primary);
+  background-color: var(--night-1);
+  /* Night room: window light top left, lamp light bottom right, a soft vignette over the edges */
+  background-image:
+    radial-gradient(60rem 36rem at 18% 0%, rgb(var(--window-rgb) / 0.13), transparent 60%),
+    radial-gradient(44rem 30rem at 85% 100%, rgb(var(--lamp-rgb) / 0.10), transparent 62%),
+    linear-gradient(180deg, var(--night-2), var(--night-1) 70%);
+  background-attachment: fixed;
+  color: var(--body);
   line-height: 1.6;
   overflow-x: hidden;
 }
+
+/* Vignette: static edge darkening behind the content (z-index -1 sits above the canvas background, below the page) */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgb(var(--night-1-rgb) / 0.55) 100%);
+}
+
+/* Film grain: one static noise tile over the page, no animation, no script. Kept faint so body text
+   stays above WCAG AA (measured in the task 9 report); dropped for people who ask for less transparency. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+
+a:focus-visible, button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; border-radius: 2px; }
 
 /* Typography */
 .font-mono {
@@ -84,7 +109,7 @@ body {
 }
 
 .glass-card:hover {
-  border-color: rgba(0, 212, 255, 0.3);
+  border-color: rgb(var(--window-rgb) / 0.3);
   box-shadow: var(--shadow-glow-cyan);
   transform: translateY(-4px);
 }
@@ -165,8 +190,8 @@ body {
 .tech-tag {
   display: inline-block;
   padding: 0.25rem 0.75rem;
-  background: rgba(0, 212, 255, 0.1);
-  border: 1px solid rgba(0, 212, 255, 0.3);
+  background: rgb(var(--window-rgb) / 0.1);
+  border: 1px solid rgb(var(--window-rgb) / 0.3);
   border-radius: 4px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.75rem;
@@ -175,8 +200,8 @@ body {
 }
 
 .tech-tag:hover {
-  background: rgba(0, 212, 255, 0.2);
-  box-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+  background: rgb(var(--window-rgb) / 0.2);
+  box-shadow: 0 0 10px rgb(var(--window-rgb) / 0.3);
 }
 
 /* Timeline Styles */
@@ -247,7 +272,7 @@ body {
 }
 
 .contact-card:hover .contact-card-icon {
-  background: rgba(0, 212, 255, 0.1);
+  background: rgb(var(--window-rgb) / 0.1);
   box-shadow: var(--shadow-glow-cyan);
 }
 
@@ -277,8 +302,8 @@ body {
 
 /* Selection Styles */
 ::selection {
-  background: rgba(0, 212, 255, 0.3);
-  color: var(--text-primary);
+  background: rgb(var(--lamp-rgb) / 0.35);
+  color: var(--cream);
 }
 
 /* Responsive Utilities */
@@ -302,7 +327,7 @@ body {
   right: 0;
   height: 4rem;
   z-index: 50;
-  background: rgba(10, 10, 15, 0.85);
+  background: rgb(var(--night-1-rgb) / 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--glass-border);
@@ -358,7 +383,7 @@ body {
 
 .prose {
   max-width: 70ch;
-  color: var(--text-secondary);
+  color: var(--body);
   font-size: 1.0625rem;
   line-height: 1.75;
   overflow-wrap: break-word;
@@ -406,7 +431,7 @@ body {
 .prose a {
   color: var(--neon-cyan);
   text-decoration: underline;
-  text-decoration-color: rgba(0, 212, 255, 0.35);
+  text-decoration-color: rgb(var(--window-rgb) / 0.35);
   text-underline-offset: 3px;
 }
 
@@ -432,14 +457,14 @@ body {
 }
 
 .prose li::marker {
-  color: var(--text-muted);
+  color: var(--lamp);
 }
 
 .prose code {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.875em;
-  background: var(--bg-elevated);
-  color: var(--text-primary);
+  background: rgb(var(--window-rgb) / 0.12);
+  color: var(--cream);
   padding: 0.15em 0.4em;
   border-radius: 4px;
 }
@@ -489,7 +514,7 @@ body {
 }
 
 .prose blockquote {
-  border-left: 3px solid var(--neon-purple);
+  border-left: 3px solid rgb(var(--lamp-rgb) / 0.55);
   padding-left: 1.25rem;
   color: var(--text-secondary);
   font-style: italic;
@@ -506,4 +531,10 @@ body {
   max-width: min(100%, 360px);
   display: block;
   margin-inline: auto;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  body::after { display: none; }
+  .site-bar { background: var(--night-1); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .glass-card { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

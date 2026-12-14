@@ -2,72 +2,98 @@
 import { detectSupport } from './support.js';
 import { loadProjects } from './projects.js';
 import { parsePath, pathFor } from './router.js';
-import { startClock } from './clock.js';
+import { formatClock } from './clock.js';
+import { createLogin } from './login.js';
 import { createPanel } from './panel.js';
 import { createDeskScene } from './scene/index.js';
 import { createWindows } from './windows.js';
 import { createSound } from './sound.js';
+import { createNav } from './nav.js';
 
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 
-const st = { login: 'hidden', mode: 'fallback', hover: null };
+const st = { mode: 'fallback', hover: null };
 let scene = null;
 let projects = [];
 let panel = null;
 let windows = null;
 let sound = null;
-let ejecting = null;
+let login = null;
+let nav = null;
 
 function windowName() {
   const c = windows?.current;
   return c ? (c.slug ?? c.kind) : null;
 }
 
+function paintClock() {
+  const el = $('clock');
+  if (!el) return;
+  const c = formatClock(new Date());
+  el.querySelector('.clock-time').textContent = c.time;
+  el.querySelector('.clock-date').textContent = c.date;
+}
+
 function toFallback() {
-  root.classList.remove('desk-on');
+  root.classList.remove('desk-on', 'desk-login');
+  try { login?.setFailed(); } catch { /* classes already cleared */ }
   st.mode = 'fallback';
 }
 
-// After-close work only. Runs from the `desk:window-closed` event; never calls windows.close().
-function afterClose() {
-  if (location.pathname !== '/' && parsePath(location.pathname).view === 'post') {
-    history.pushState(null, '', pathFor(null));
-  }
-  if (!scene || !scene.loaded) return ejecting ?? Promise.resolve();
-  ejecting ??= scene.eject().finally(() => { ejecting = null; });
-  return ejecting;
-}
-
-// No-op in fallback mode (the listing links are plain anchors) and for unknown slugs.
-async function open(slug) {
-  if (!scene || !projects.some((p) => p.slug === slug)) return;
-  await scene.insert(slug);
-  sound?.play('insert');
-  await windows.openPost(slug);
-  const path = pathFor(slug);
-  if (location.pathname !== path) history.pushState(null, '', path);
-}
-
-async function close() {
-  windows?.close(); // fires desk:window-closed, which runs afterClose()
-  await afterClose(); // also covers a loaded cassette with no open window
-}
-
 function hover(slug) {
-  st.hover = slug ?? null;
+  const next = slug ?? null;
+  if (next && next !== st.hover) sound?.play('hover');
+  st.hover = next;
   if (scene) scene.setHover(st.hover);
   panel?.showProject(projects.find((p) => p.slug === st.hover) ?? null);
 }
 
+function wireDock() {
+  const dock = $('dock');
+  if (!dock) return;
+  const mute = dock.querySelector('[data-dock="mute"]');
+  const paintMute = () => {
+    if (!mute || !sound) return;
+    mute.setAttribute('aria-pressed', String(sound.muted));
+    mute.classList.toggle('is-muted', sound.muted);
+  };
+  paintMute();
+  dock.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-dock]');
+    if (!b || !dock.contains(b)) return;
+    const name = b.dataset.dock;
+    if (name === 'eject') nav.close();
+    else if (name === 'mute') { sound.setMuted(!sound.muted); sound.unlock().catch(() => {}); paintMute(); }
+    else if (name === 'about' || name === 'contact' || name === 'resume') nav.openDock(name, b);
+  });
+}
+
 async function boot() {
+  // N1: if the head-script watchdog already gave up (slow module load), stay on the plain listing. The login must
+  // not come back over it, so nothing below runs. Chosen over a dynamic import because it also keeps three.js
+  // and the scene from starting at all once the visitor is already reading the list.
+  if (window.__deskGaveUp) { st.mode = 'fallback'; return; }
+  login = createLogin({ root: $('login'), onUnlock: () => { sound?.unlock().catch(() => {}); } });
+  if (!login.isShown) { // login skipped (repeat visit): the first real gesture anywhere unlocks audio
+    const once = () => { document.removeEventListener('pointerdown', once, true); document.removeEventListener('keydown', once, true); sound?.unlock().catch(() => {}); };
+    document.addEventListener('pointerdown', once, true);
+    document.addEventListener('keydown', once, true);
+  }
   const support = detectSupport(window);
   if (support.webgl2) root.classList.add('desk-on'); // before any await: the listing never flashes
-  sound = createSound();
-  windows = createWindows({ root: $('windows') });
-  panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
-  const clockEl = $('clock');
-  if (clockEl) startClock(clockEl);
+  try {
+    sound = createSound();
+    windows = createWindows({ root: $('windows') });
+    nav = createNav({ scene: () => scene, projects: () => projects, windows, sound, hist: history, loc: location });
+    panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
+    wireDock();
+    paintClock();
+    setInterval(paintClock, 1000);
+  } catch (e) {
+    console.warn('desk: setup failed, using fallback', e);
+    return toFallback();
+  }
 
   if (!support.webgl2) return toFallback();
 
@@ -80,16 +106,21 @@ async function boot() {
   }
 
   try {
-    scene = await createDeskScene({
+    const made = await createDeskScene({
       container: $('scene'),
       projects,
       quality: support.quality,
       reducedMotion: support.reducedMotion,
-      onProgress: () => {},
+      onProgress: (p) => login.setProgress(p),
     });
+    if (window.__deskGaveUp) { made.dispose?.(); return toFallback(); } // watchdog fired while loading
+    scene = made;
     scene.on('hover', (slug) => hover(slug));
-    scene.on('select', (slug) => open(slug));
+    scene.on('select', (slug) => nav.open(slug));
     st.mode = 'scene';
+    login.setReady();
+    // A '/' entry that still carries {slug} (restored session history or a reload) reopens that post.
+    if (history.state?.slug && parsePath(location.pathname).view === 'home') nav.open(history.state.slug, { restore: true });
   } catch (e) {
     console.warn('desk: scene failed, using fallback', e);
     scene = null;
@@ -97,17 +128,17 @@ async function boot() {
   }
 }
 
-window.addEventListener('popstate', () => {
-  const r = parsePath(location.pathname);
-  if (r.view === 'post') open(r.slug); else close();
-});
-$('windows')?.addEventListener('desk:window-closed', () => { afterClose(); });
+window.addEventListener('popstate', () => { nav?.popstate(); });
+$('windows')?.addEventListener('desk:window-closed', () => { nav?.afterClose(); });
+// Esc during an insert (no window yet). When a window is open its own Esc handler runs after this and wins.
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') nav?.escape(); });
 
 window.__desk = {
   ready: boot().catch((e) => { console.warn('desk: boot failed', e); toFallback(); }),
-  state: () => ({ login: st.login, mode: st.mode, hover: st.hover, loaded: scene ? scene.loaded : null, window: windowName() }),
-  async unlock() { await sound?.unlock(); },
+  state: () => ({ login: login?.isShown ? 'shown' : 'hidden', mode: st.mode, hover: st.hover, loaded: scene ? scene.loaded : null, window: windowName() }),
+  async unlock() { if (login?.isShown) login.unlock(); else await sound?.unlock(); },
   hover,
-  open,
-  close,
+  open: (slug) => nav?.open(slug),
+  close: () => nav?.close(),
 };
+

@@ -1,0 +1,41 @@
+/* Night palette and type, shared by the desk home page (desk.css) and the standalone pages (styles.css).
+   Single source of truth: this file. css/tokens.css and css/desk.css both include it at build time (the home page
+   then needs one stylesheet request on the login path). Change a colour here and both change. RGB channels exist so Tailwind (CDN config in _layouts/default.html)
+   can build opacity variants such as bg-neon-cyan/10 from the same value. */
+:root {
+  /* Night base */
+  --night-1: #070b17;
+  --night-2: #0d1630;
+  --panel: #0f1a36;
+  --panel-2: #16224a;
+
+  /* Light sources */
+  --lamp: #ffb25c;   /* warm desk lamp */
+  --window: #7fb4ff; /* cool window light */
+  --dusk: #b7a4ff;
+  --rose: #ff9eb5;
+
+  /* Text */
+  --cream: #fff3df;  /* headings, strong */
+  --ink: #eef3ff;
+  --body: #d6def2;   /* running text */
+  --soft: #cdd8f0;
+  --text-2: #94a3b8;
+  --text-3: #919fbb;
+
+  /* RGB channels (space separated) for the accents Tailwind needs alpha on */
+  --night-1-rgb: 7 11 23;
+  --panel-rgb: 15 26 54;
+  --panel-2-rgb: 22 34 74;
+  --lamp-rgb: 255 178 92;
+  --window-rgb: 127 180 255;
+  --dusk-rgb: 183 164 255;
+  --rose-rgb: 255 158 181;
+  --cream-rgb: 255 243 223;
+  --body-rgb: 214 222 242;
+  --text-2-rgb: 148 163 184;
+  --text-3-rgb: 145 159 187;
+
+  --font: 'Inter', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
