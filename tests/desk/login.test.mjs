@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { shouldShowLogin, dotsFilled, createLogin } from '../../js/desk/login.js';
+
+const store = (v) => ({ getItem: (k) => (k === 'desk.loggedIn' ? v : null), setItem(k, val) { this.set = [k, val]; } });
+
+test('shouldShowLogin', () => {
+  assert.equal(shouldShowLogin(store(null)), true);
+  assert.equal(shouldShowLogin(store('1')), false);
+  assert.equal(shouldShowLogin({ getItem() { throw new Error('denied'); } }), true);
+});
+
+test('dotsFilled', () => {
+  assert.equal(dotsFilled(0.5), 7);
+  assert.equal(dotsFilled(1), 14);
+  assert.equal(dotsFilled(-1), 0);
+  assert.equal(dotsFilled(2), 14);
+  assert.equal(dotsFilled(NaN), 0);
+  assert.equal(dotsFilled(0.5, 10), 5);
+});
+
+// Minimal fake DOM.
+function el() {
+  const cls = new Set();
+  return { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)) },
+    attrs: {}, listeners: {}, hidden: false, textContent: '',
+    setAttribute(k, v) { this.attrs[k] = String(v); }, addEventListener(t, f) { this.listeners[t] = f; }, focus() { this.focused = true; } };
+}
+function fakeRoot() {
+  const dots = Array.from({ length: 14 }, el);
+  const parts = { prompt: el(), time: el(), date: el(), status: el(), bar: el() };
+  const html = el();
+  const root = el();
+  root.ownerDocument = { documentElement: html, addEventListener() {} };
+  root.querySelectorAll = (s) => (s === '.login-dot' ? dots : []);
+  root.querySelector = (s) => parts[s.match(/data-login="(\w+)"/)?.[1]] ?? null;
+  return { root, dots, parts, html };
+}
+
+test('setProgress fills dots', () => {
+  const f = fakeRoot();
+  const l = createLogin({ root: f.root, onUnlock() {}, storage: store(null) });
+  l.setProgress(0.5);
+  assert.equal(f.dots.filter((d) => d.classList.contains('on')).length, 7);
+  l.setProgress(1);
+  assert.equal(f.dots.filter((d) => d.classList.contains('on')).length, 14);
+  assert.equal(f.parts.bar.attrs['aria-valuenow'], '100');
+});
+
+test('ready reveals prompt; unlock fires once and sets flag', () => {
+  const f = fakeRoot();
+  const s = store(null);
+  let n = 0;
+  const l = createLogin({ root: f.root, onUnlock: () => n++, storage: s });
+  assert.equal(l.isShown, true);
+  l.setReady();
+  assert.equal(f.parts.prompt.hidden, false);
+  l.unlock(); l.unlock();
+  assert.equal(n, 1);
+  assert.equal(l.isShown, false);
+  assert.deepEqual(s.set, ['desk.loggedIn', '1']);
+});
+
+test('setFailed unlocks without prompt; hidden when flag set', () => {
+  const f = fakeRoot();
+  const l = createLogin({ root: f.root, onUnlock() {}, storage: store(null) });
+  l.setFailed();
+  assert.equal(l.isShown, false);
+  const g = fakeRoot();
+  assert.equal(createLogin({ root: g.root, onUnlock() {}, storage: store('1') }).isShown, false);
+});

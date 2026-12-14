@@ -6,9 +6,14 @@
   <title>{{ site.title }}</title>
   <meta name="description" content="{{ page.summary | default: site.description | strip_newlines | escape }}">
   {% feed_meta %}
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
   <link rel="stylesheet" href="/css/desk.css">
   <link rel="stylesheet" href="/css/desk-panel.css">
+  <script>
+    /* Decide before first paint: show the login once per tab session (never for ?nowebgl=1). */
+    try { if (sessionStorage.getItem('desk.loggedIn') !== '1' && !/[?&]nowebgl=1/.test(location.search)) document.documentElement.classList.add('desk-login'); } catch (e) { document.documentElement.classList.add('desk-login'); }
+  </script>
   <script type="importmap">
   {
     "imports": {
@@ -21,9 +26,21 @@
 </head>
 <body class="desk-body">
   <main id="desk">
-    <div id="login"></div>
-    <div id="clock" aria-hidden="true"></div>
-    <div id="welcome"></div>
+    <div id="login" role="dialog" aria-label="Log in">
+      <div class="login-card">
+        <p class="login-time" data-login="time"></p>
+        <p class="login-date" data-login="date"></p>
+        <div class="login-avatar" aria-hidden="true">RT</div>
+        <p class="login-name">Ray Tham</p>
+        <div class="login-field" data-login="bar" role="progressbar" aria-label="Loading the desk" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span>
+        </div>
+        <button type="button" class="login-prompt" data-login="prompt" hidden>press Enter or click to log in</button>
+        <p class="login-status" data-login="status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+    <div id="clock" aria-hidden="true"><span class="clock-time"></span><span class="clock-date"></span></div>
+    <div id="welcome"><p class="welcome-title">Welcome</p><p class="welcome-sub">hope my work strikes a chord with you</p></div>
     <div id="scene"></div>
     <aside id="panel"></aside>
     <nav id="dock"></nav>

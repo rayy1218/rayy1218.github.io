@@ -2,7 +2,8 @@
 import { detectSupport } from './support.js';
 import { loadProjects } from './projects.js';
 import { parsePath, pathFor } from './router.js';
-import { startClock } from './clock.js';
+import { formatClock } from './clock.js';
+import { createLogin } from './login.js';
 import { createPanel } from './panel.js';
 import { createDeskScene } from './scene/index.js';
 import { createWindows } from './windows.js';
@@ -11,12 +12,13 @@ import { createSound } from './sound.js';
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 
-const st = { login: 'hidden', mode: 'fallback', hover: null };
+const st = { mode: 'fallback', hover: null };
 let scene = null;
 let projects = [];
 let panel = null;
 let windows = null;
 let sound = null;
+let login = null;
 let ejecting = null;
 
 function windowName() {
@@ -24,8 +26,17 @@ function windowName() {
   return c ? (c.slug ?? c.kind) : null;
 }
 
+function paintClock() {
+  const el = $('clock');
+  if (!el) return;
+  const c = formatClock(new Date());
+  el.querySelector('.clock-time').textContent = c.time;
+  el.querySelector('.clock-date').textContent = c.date;
+}
+
 function toFallback() {
   root.classList.remove('desk-on');
+  login?.setFailed();
   st.mode = 'fallback';
 }
 
@@ -66,8 +77,9 @@ async function boot() {
   sound = createSound();
   windows = createWindows({ root: $('windows') });
   panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
-  const clockEl = $('clock');
-  if (clockEl) startClock(clockEl);
+  paintClock();
+  setInterval(paintClock, 1000);
+  login = createLogin({ root: $('login'), onUnlock: () => { sound?.unlock().catch(() => {}); } });
 
   if (!support.webgl2) return toFallback();
 
@@ -85,11 +97,12 @@ async function boot() {
       projects,
       quality: support.quality,
       reducedMotion: support.reducedMotion,
-      onProgress: () => {},
+      onProgress: (p) => login.setProgress(p),
     });
     scene.on('hover', (slug) => hover(slug));
     scene.on('select', (slug) => open(slug));
     st.mode = 'scene';
+    login.setReady();
   } catch (e) {
     console.warn('desk: scene failed, using fallback', e);
     scene = null;
@@ -105,8 +118,8 @@ $('windows')?.addEventListener('desk:window-closed', () => { afterClose(); });
 
 window.__desk = {
   ready: boot().catch((e) => { console.warn('desk: boot failed', e); toFallback(); }),
-  state: () => ({ login: st.login, mode: st.mode, hover: st.hover, loaded: scene ? scene.loaded : null, window: windowName() }),
-  async unlock() { await sound?.unlock(); },
+  state: () => ({ login: login?.isShown ? 'shown' : 'hidden', mode: st.mode, hover: st.hover, loaded: scene ? scene.loaded : null, window: windowName() }),
+  async unlock() { if (login?.isShown) login.unlock(); else await sound?.unlock(); },
   hover,
   open,
   close,

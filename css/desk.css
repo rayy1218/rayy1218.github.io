@@ -14,7 +14,7 @@ html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--te
 a { color: inherit; }
 
 #desk { position: relative; min-height: 100vh; }
-#login, #clock, #welcome, #panel, #dock, #windows { position: absolute; }
+#panel, #dock, #windows { position: absolute; }
 #scene { position: fixed; inset: 0; display: none; }
 html.desk-on #scene { display: block; }
 html.desk-on body { overflow: hidden; }
@@ -40,3 +40,79 @@ html.desk-on #fallback { display: none; }
 #fallback .post-card .font-mono.text-sm { font-size: 0.85rem; gap: 0.5rem 1.5rem; }
 #fallback .post-card .font-mono.text-sm a { color: var(--text-2); text-decoration: none; }
 #fallback .post-card .font-mono.text-sm a:last-child { color: var(--accent); }
+
+/* ---- Login (loading) screen: pure HTML/CSS until JS drives it ---- */
+:root { --night-1: #070b17; --night-2: #0d1630; --lamp: #ffb25c; --window: #7fb4ff; }
+#login {
+  position: fixed; inset: 0; z-index: 50; display: none;
+  align-items: center; justify-content: center; text-align: center;
+  background:
+    radial-gradient(60rem 36rem at 18% 12%, rgba(127, 180, 255, 0.16), transparent 60%),
+    radial-gradient(44rem 30rem at 80% 95%, rgba(255, 178, 92, 0.14), transparent 62%),
+    linear-gradient(180deg, var(--night-2), var(--night-1));
+  opacity: 1; visibility: visible;
+  transition: opacity 0.5s ease, visibility 0s linear 0.5s;
+}
+html.desk-login #login { display: flex; }
+html.desk-login #fallback { display: none; }
+#login.leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+html.desk-on #login { background-color: rgba(7, 11, 23, 0.55); }
+@supports (backdrop-filter: blur(1px)) {
+  html.desk-on #login { backdrop-filter: blur(18px) brightness(0.6); -webkit-backdrop-filter: blur(18px) brightness(0.6); }
+}
+#login .login-card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 1.5rem; max-width: 100%; }
+#login p { margin: 0; }
+#login .login-time { font: 300 clamp(3.5rem, 12vw, 6rem)/1 var(--font); letter-spacing: -0.02em; color: #eef3ff; }
+#login .login-date { font: 400 1.05rem var(--font); color: var(--text-2); margin-bottom: 2.25rem; }
+#login .login-avatar {
+  width: 6rem; height: 6rem; border-radius: 50%; display: grid; place-items: center;
+  font: 600 1.9rem var(--font); letter-spacing: 0.06em; color: #fff3df;
+  background: radial-gradient(circle at 30% 25%, #3b4f86, #18244a 70%);
+  border: 2px solid rgba(255, 178, 92, 0.55); box-shadow: 0 0 2rem rgba(255, 178, 92, 0.18);
+}
+#login .login-name { font: 500 1.35rem var(--font); margin: 0.9rem 0 1.1rem; color: #eef3ff; }
+#login .login-field {
+  display: flex; gap: 0.5rem; align-items: center; justify-content: center;
+  padding: 0.85rem 1.25rem; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14);
+}
+#login .login-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: rgba(255, 255, 255, 0.16); transition: background 0.25s ease, transform 0.25s ease; }
+#login .login-dot.on { background: var(--lamp); transform: scale(1.1); }
+#login .login-prompt {
+  margin-top: 1.5rem; padding: 0.6rem 1.1rem; border-radius: 0.5rem; cursor: pointer;
+  font: 400 0.9rem var(--mono); color: #eef3ff; background: transparent;
+  border: 1px solid rgba(127, 180, 255, 0.35); animation: login-pulse 2.4s ease-in-out infinite;
+}
+#login .login-prompt[hidden] { display: none; }
+#login .login-prompt:hover { border-color: var(--lamp); }
+#login .login-prompt:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+#login .login-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes login-pulse { 50% { opacity: 0.55; } }
+
+/* ---- Clock widget (top-left) and welcome text (centre-top), shown once logged in on the desk ---- */
+#clock, #welcome { position: fixed; z-index: 5; display: none; pointer-events: none; opacity: 1; transition: opacity 0.6s ease 0.2s; }
+html.desk-on #clock { display: flex; }
+html.desk-on #welcome { display: block; }
+html.desk-login #clock, html.desk-login #welcome { opacity: 0; }
+#clock {
+  top: 1.5rem; left: 1.5rem; flex-direction: column; gap: 0.15rem; padding: 0.7rem 1.1rem;
+  border-radius: 0.75rem; background: rgba(8, 12, 24, 0.55); border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+#clock .clock-time { font: 500 1.6rem/1.1 var(--font); color: #eef3ff; }
+#clock .clock-date { font: 400 0.8rem var(--font); color: var(--text-2); }
+#welcome { top: 5.5rem; left: 50%; transform: translateX(-50%); width: min(34rem, 60vw); text-align: center; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+#welcome p { margin: 0; }
+#welcome .welcome-title { font: 600 clamp(1.8rem, 3.2vw, 2.6rem) var(--font); color: #fff3df; }
+#welcome .welcome-sub { font: 400 clamp(0.95rem, 1.6vw, 1.15rem) var(--font); color: #cdd8f0; margin-top: 0.35rem; }
+@media (max-width: 767px) {
+  #clock { top: 0.75rem; left: 0.75rem; padding: 0.5rem 0.8rem; }
+  #clock .clock-time { font-size: 1.25rem; }
+  #welcome { top: 4.75rem; width: calc(100vw - 2rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #login { transition: opacity 0.3s linear, visibility 0s linear 0.3s; }
+  #login .login-dot { transition: none; }
+  #login .login-dot.on { transform: none; }
+  #login .login-prompt { animation: none; }
+}
