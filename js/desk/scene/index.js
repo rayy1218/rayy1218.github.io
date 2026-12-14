@@ -7,6 +7,11 @@
 //   ctx.camera / scene / renderer / lights / room / container / projects / reducedMotion
 //   ctx.emit(evt, payload)                 fire 'hover' | 'select' to listeners registered with scene.on
 //
+// CASSETTES (Task 5, see shelf.js / cassette.js headers for the full API)
+//   ctx.shelf = {cassettes: Map<slug, Group>, homes: Map<slug, {position, quaternion}>, slots}   one cassette per project, projects.json order
+//   scene.debug() -> {cassettes: [slug...], meshes, cassetteMeshes}   read-only snapshot for smoke tests; also reachable without a handle as
+//                    document.getElementById('scene').__deskDebug() (main.js does not expose the scene)
+//
 // RENDER LOOP CONTRACT
 //   ctx.addUpdate(fn) -> remove()          fn(dt, t) runs every loop tick. Return value: true = "I changed something this tick and
 //                                          want another tick". dt is seconds, t is seconds since page start.
@@ -28,6 +33,8 @@ import { createRenderer, qualitySettings } from './renderer.js';
 import { createCamera } from './camera.js';
 import { buildRoom } from './room.js';
 import { nextFrameDecision } from './loop.js';
+import { populateShelf } from './shelf.js';
+import { labelFontsReady } from './label.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -121,6 +128,10 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
 
     const room = buildRoom(ctx);
     ctx.anchors = room.anchors; ctx.lights = room.lights; ctx.room = room;
+    await labelFontsReady(); // labels are painted once, in the right fonts
+    ctx.shelf = populateShelf(ctx);
+    ctx.invalidateShadows();
+    labelFontsReady(8000).then(() => { if (disposed) return; for (const c of ctx.shelf.cassettes.values()) c.userData.label.redraw(); ctx.requestRender(); }); // late fonts
     progress(0.6);
     await yieldUi();
 
@@ -149,6 +160,9 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     throw e;
   }
 
+  const debug = () => ({ cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: (() => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.visible) n++; }); return n; })(), cassetteMeshes: (() => { let n = 0; ctx.shelf?.group.traverse((o) => { if (o.isMesh) n++; }); return n; })() });
+  container.__deskDebug = debug;
+
   return {
     on(evt, cb) { (listeners[evt] ||= []).push(cb); },
     // Placeholders until Tasks 5-7; keep contract behaviour (loaded getter, promises).
@@ -158,6 +172,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     get loaded() { return loaded; },
     get hover() { return hover; },
     get ctx() { return ctx; },
+    debug,
     dispose: teardown,
   };
 }
