@@ -1,6 +1,11 @@
 // Navigation controller: serialises scene insert/eject, keeps the URL and history in step with the open window,
 // and lets a later action (close, Esc, Back, another open) cancel an open that is still running.
 // All collaborators are injected so the orders can be unit-tested against a slow scene.
+//
+// Sounds: nav owns the insert and eject sounds. A swap (open B while A is loaded) is an explicit eject (sound, then scene.eject) followed by
+// an insert (scene.insert, then sound), so each swap makes exactly one of each; the scene never ejects on its own.
+// Focus: the post window's opener is the cassette that started it. When the window closes (or the open is cancelled) focus goes to that
+// cassette's proxy button via scene.focusCassette(slug, {ring}); the 3D focus ring shows only when the open came from the keyboard.
 import { parsePath, pathFor } from './router.js';
 
 export function createNav({ scene, projects, windows, sound, hist, loc }) {
@@ -9,6 +14,7 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   let ejecting = null;
   let pushed = false; // the current history entry was pushed by us (so Back undoes it)
   let selfPops = 0; // popstates caused by our own history.back()
+  let from = null; // {slug, keyboard}: the cassette whose proxy button gets focus back when the post closes
   let busy = Promise.resolve(); // every scene.insert/eject runs through here, one at a time
   const run = (fn) => { const p = busy.then(fn); busy = p.catch(() => {}); return p; };
   const onPost = () => parsePath(loc.pathname).view === 'post';
@@ -28,6 +34,9 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
     opening = null;
     resetUrl();
     const s = scene();
+    const back = from;
+    from = null;
+    if (back && s?.focusCassette) s.focusCassette(back.slug, { ring: back.keyboard });
     if (!s) return Promise.resolve();
     if (ejecting) return ejecting;
     if (!s.loaded && !pending) return busy;
@@ -40,7 +49,7 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
   }
 
   // No-op in fallback mode and for unknown slugs.
-  async function open(slug, { fromPop = false, restore = false } = {}) {
+  async function open(slug, { fromPop = false, restore = false, source = null } = {}) {
     const s = scene();
     if (!s || !projects().some((p) => p.slug === slug)) return;
     if (opening?.slug === slug) return; // double click
@@ -48,8 +57,13 @@ export function createNav({ scene, projects, windows, sound, hist, loc }) {
     if (windows.current && windows.current.kind !== 'post') windows.close(); // before the token: its event bumps nav
     const my = ++nav;
     opening = { slug, my };
+    from = { slug, keyboard: source === 'keyboard' };
     try {
-      await run(() => (my === nav ? s.insert(slug) : undefined)); // waits for a running eject or insert
+      await run(async () => { // waits for a running eject or insert
+        if (my !== nav) return;
+        if (s.loaded && s.loaded !== slug) { sound?.play('eject'); await s.eject(); } // swap: eject A ourselves so its sound plays
+        if (my === nav) await s.insert(slug);
+      });
       if (my !== nav) return;
       sound?.play('insert');
       await windows.openPost(slug);

@@ -5,13 +5,28 @@ import { parsePath, pathFor } from './router.js';
 import { formatClock } from './clock.js';
 import { createLogin } from './login.js';
 import { createPanel } from './panel.js';
-import { createDeskScene } from './scene/index.js';
 import { createWindows } from './windows.js';
 import { createSound } from './sound.js';
 import { createNav } from './nav.js';
 
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
+
+// The scene module pulls in three.js (~1.3 MB to parse and run). It is imported dynamically, only after the browser reports first-contentful-paint (the login),
+// so a slow CPU paints the login first instead of blocking on the module graph (measured with 4x CPU throttling, see the task-10a report).
+// The wait is capped for browsers without paint timing and for hidden tabs, which never get a frame.
+function afterFirstPaint(capMs = 1500) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; clearTimeout(t); obs?.disconnect(); setTimeout(resolve, 0); };
+    const t = setTimeout(finish, capMs);
+    let obs = null;
+    try {
+      obs = new PerformanceObserver((l) => { if (l.getEntries().some((e) => e.name === 'first-contentful-paint')) finish(); });
+      obs.observe({ type: 'paint', buffered: true });
+    } catch { finish(); }
+  });
+}
 
 const st = { mode: 'fallback', hover: null };
 let scene = null;
@@ -43,7 +58,6 @@ function toFallback() {
 
 function hover(slug) {
   const next = slug ?? null;
-  if (next && next !== st.hover) sound?.play('hover');
   st.hover = next;
   if (scene) scene.setHover(st.hover);
   panel?.showProject(projects.find((p) => p.slug === st.hover) ?? null);
@@ -86,7 +100,7 @@ async function boot() {
     sound = createSound();
     windows = createWindows({ root: $('windows') });
     nav = createNav({ scene: () => scene, projects: () => projects, windows, sound, hist: history, loc: location });
-    panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
+    panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/tokyo-night.jpg' });
     wireDock();
     paintClock();
     setInterval(paintClock, 1000);
@@ -106,6 +120,8 @@ async function boot() {
   }
 
   try {
+    await afterFirstPaint();
+    const { createDeskScene } = await import('./scene/index.js');
     const made = await createDeskScene({
       container: $('scene'),
       projects,
@@ -115,8 +131,9 @@ async function boot() {
     });
     if (window.__deskGaveUp) { made.dispose?.(); return toFallback(); } // watchdog fired while loading
     scene = made;
-    scene.on('hover', (slug) => hover(slug));
-    scene.on('select', (slug) => nav.open(slug));
+    // Only a user hover (pointer or keyboard focus onto a different cassette) ticks; window.__desk.hover() is silent.
+    scene.on('hover', (slug) => { if (slug && slug !== st.hover) sound?.play('hover'); hover(slug); });
+    scene.on('select', (slug, info) => nav.open(slug, { source: info?.source }));
     st.mode = 'scene';
     login.setReady();
     // A '/' entry that still carries {slug} (restored session history or a reload) reopens that post.

@@ -5,7 +5,7 @@
 //   ctx.rig                                camera rig: rig.setDolly(0..1) for the insert dolly (Task 7), rig.dolly getter
 //   ctx.q                                  shared quality object {quality, high, maxPixelRatio, shadowMapSize, bloom, antialias}
 //   ctx.camera / scene / renderer / lights / room / container / projects / reducedMotion
-//   ctx.emit(evt, payload)                 fire 'hover' | 'select' to listeners registered with scene.on
+//   ctx.emit(evt, payload, info)           fire 'hover' | 'select' to listeners registered with scene.on; 'select' info = {source: 'keyboard'|'pointer'|'touch'}
 //
 // CASSETTES (Task 5, see shelf.js / cassette.js headers for the full API)
 //   ctx.shelf = {group, cassettes: Map<slug, Group>, homes: Map<slug, {position, quaternion}>, slots, pickables, returnHome(slug)}   one cassette per project, projects.json order
@@ -74,7 +74,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     addUpdate(fn) { updates.add(fn); dirty = true; start(); return () => updates.delete(fn); },
     requestRender() { dirty = true; start(); },
     invalidateShadows() { shadowsDirty = true; dirty = true; start(); },
-    emit(evt, payload) { for (const cb of listeners[evt] || []) cb(payload); },
+    emit(evt, payload, info) { for (const cb of listeners[evt] || []) cb(payload, info); },
   };
 
   function frame(now) {
@@ -196,6 +196,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     ctx.shelf?.group.traverse((o) => { if (o.isMesh) cn++; });
     const dk = ctx.deck;
     return { cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: n, cassetteMeshes: cn, sizes, world,
+      ring: interaction?.ring ?? null,
       deck: dk ? { loaded: loader?.loaded ?? null, busy: !!loader?.busy, inDeck: dk.loadedGroup?.userData.slug ?? null, door: +dk.door.rotation.x.toFixed(3), spin: +dk.spin.toFixed(3), dolly: +ctx.rig.dolly.toFixed(3) } : null };
   };
   container.__deskDebug = debug;
@@ -205,6 +206,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     on(evt, cb) { (listeners[evt] ||= []).push(cb); },
     setHover(slug) { interaction.setHover(slug); }, // programmatic: lifts the cassette, emits nothing (see interaction.js)
     insert: (slug) => loader.insert(slug).finally(() => interaction?.refresh()),   // see loader.js: serialised, resolves when the motion has finished
+    focusCassette: (slug, opts) => interaction.focusProxy(slug, opts), // Task 10a: focus a cassette's proxy button, {ring} forces the keyboard ring on/off
     eject: () => loader.eject().finally(() => interaction?.refresh()),
     get loaded() { return loader ? loader.loaded : null; },
     get hover() { return interaction ? interaction.hover : null; },

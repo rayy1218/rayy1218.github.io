@@ -10,8 +10,10 @@ function rig() {
   const log = [];
   let active = 0;
   let overlap = 0;
+  const focus = [];
   const scene = {
     loaded: null,
+    focusCassette(slug, opts) { focus.push([slug, opts.ring]); },
     async insert(slug) {
       if (active++) overlap++;
       log.push(`insert ${slug}`);
@@ -50,7 +52,7 @@ function rig() {
     close() { if (!this.current) return; this.current = null; nav.afterClose(); },
   };
   nav = createNav({ scene: () => scene, projects: () => [{ slug: 'a' }, { slug: 'b' }], windows, sound, hist, loc });
-  return { nav, scene, windows, hist, loc, log, sounds, get overlap() { return overlap; }, entries, get at() { return at; } };
+  return { nav, scene, windows, hist, loc, log, sounds, focus, get overlap() { return overlap; }, entries, get at() { return at; } };
 }
 
 const settle = () => wait(250);
@@ -193,4 +195,74 @@ test('double Eject before the browser processes back() keeps the forward post en
   assert.equal(r.entries[1].path, '/blog/a/', 'forward entry must still be the post');
   r.hist.forward();
   assert.equal(r.loc.pathname, '/blog/a/');
+});
+
+test('swap A to B: one eject sound then one insert sound, nav ejects explicitly (scene never swaps itself)', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  r.sounds.length = 0;
+  r.log.length = 0;
+  await r.nav.open('b');
+  assert.deepEqual(r.sounds, ['eject', 'insert']);
+  assert.deepEqual(r.log, ['eject', 'insert b']);
+  assert.equal(r.log.includes('swap-eject'), false);
+  assert.equal(r.scene.loaded, 'b');
+  await r.nav.close();
+  await settle();
+  assert.equal(r.sounds.filter((s) => s === 'eject').length, 2, 'the close ejects B once more');
+});
+
+test('swap cancelled by close while the eject runs: no insert, tape home, one eject sound', async () => {
+  const r = rig();
+  await r.nav.open('a');
+  r.sounds.length = 0;
+  const b = r.nav.open('b');
+  await wait(15);
+  r.nav.close(); // the window of A is still open: Esc closes it
+  await b;
+  await settle();
+  assert.equal(r.scene.loaded, null);
+  assert.equal(r.sounds.filter((s) => s === 'eject').length, 1);
+  assert.equal(r.sounds.includes('insert'), false);
+});
+
+test('focus returns to the opener cassette; the ring only for keyboard opens', async () => {
+  for (const [source, ring] of [['keyboard', true], ['pointer', false], ['touch', false], [undefined, false]]) {
+    const r = rig();
+    await r.nav.open('a', { source });
+    assert.deepEqual(r.focus, []);
+    await r.nav.close();
+    await settle();
+    assert.deepEqual(r.focus, [['a', ring]], `source ${source}`);
+  }
+});
+
+test('focus return uses the cassette that started the open, also after a swap, cancel and Back', async () => {
+  const r = rig();
+  await r.nav.open('a', { source: 'keyboard' });
+  await r.nav.open('b', { source: 'pointer' });
+  await r.nav.close();
+  await settle();
+  assert.deepEqual(r.focus, [['b', false]]);
+  const c = rig();
+  const p = c.nav.open('a', { source: 'keyboard' });
+  await wait(15);
+  c.nav.escape();
+  await p;
+  await settle();
+  assert.deepEqual(c.focus, [['a', true]], 'cancelled open still hands focus back');
+  const d = rig();
+  await d.nav.open('b', { source: 'touch' });
+  d.hist.back();
+  await settle();
+  assert.deepEqual(d.focus, [['b', false]]);
+});
+
+test('a dock window over a post: focus ends on the dock button, not the cassette (cassette focus happens first)', async () => {
+  const r = rig();
+  const order = [];
+  r.scene.focusCassette = (slug) => order.push(`cassette ${slug}`);
+  await r.nav.open('a', { source: 'keyboard' });
+  await r.nav.openDock('about', { focus: () => order.push('dock') });
+  assert.deepEqual(order, ['cassette a', 'dock']);
 });

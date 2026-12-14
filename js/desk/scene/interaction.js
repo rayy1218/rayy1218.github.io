@@ -1,7 +1,9 @@
 // Pointer, touch and keyboard interaction with the shelf cassettes (Task 7).
 //
 //   createInteraction(ctx) -> {setHover(slug|null), refresh(), get hover(), dispose()}
-//   Emits (via ctx.emit): 'hover' (slug|null, only when the change comes from the user) and 'select' (slug).
+//   Emits (via ctx.emit): 'hover' (slug|null, only when the change comes from the user) and 'select' (slug, {source: 'keyboard'|'pointer'|'touch'}).
+//   focusProxy(slug, {ring}) focuses a cassette's proxy button; `ring` (true/false) overrides the keyboard-modality guess (nav passes it so focus returning
+//   after a window closes shows the ring only when the window was opened with the keyboard).
 //   setHover(slug) is the programmatic entry (window.__desk.hover): it moves the 3D lift but emits nothing, main.js drives the panel itself.
 //
 //   POINTER (mouse/pen): raycast against the shelf cassettes that are home on the shelf (loaded / in-flight ones are excluded); the cursor
@@ -9,7 +11,8 @@
 //   TOUCH: first tap = hover (panel shows the project), a second tap on the same cassette = select, a tap elsewhere clears.
 //   KEYBOARD: one real <button class="desk-proxy"> per project, visually hidden but focusable, in shelf (projects) order,
 //     aria-label="Open <title>". Focus = hover (and a glowing outline around the cassette when the focus came from the keyboard),
-//     Enter / Space (native click) = select. The buttons are never removed while a cassette is loaded, so stream B can return focus to
+//     Enter / Space (native click) = select. The ring follows the cassette wherever it is: on the shelf, in flight and in the deck door while that
+//     tape is loaded (M-1: ring on the deck door while the focused tape is loaded). The buttons are never removed while a cassette is loaded, so stream B can return focus to
 //     the button that opened a window.
 //   HOVER POSE: a hovered cassette eases 20 mm out of the shelf and tilts 11 degrees toward the camera (instant under reduced motion).
 //     Only cassettes at home and while the loader is idle are lifted; an insert/eject lowers them first.
@@ -52,7 +55,7 @@ export function createInteraction(ctx) {
   const qTilt = new Quaternion();
   const tiltRad = (HOVER.tiltDeg * Math.PI) / 180;
   const amount = new Map(); // slug -> 0..1 current hover pose
-  let hover = null, lastPointerType = 'mouse', focusedSlug = null, touchSlug = null, focusRing = null, ringSlug = null, ringShown = false, disposed = false, pending = null, raf = 0;
+  let forceRing = null, hover = null, lastPointerType = 'mouse', focusedSlug = null, touchSlug = null, focusRing = null, ringSlug = null, ringShown = false, disposed = false, pending = null, raf = 0;
 
   const atHome = (slug) => { const c = shelf.cassettes.get(slug); return !!c && c.parent === shelf.group; };
   const canLift = (slug) => {
@@ -92,7 +95,7 @@ export function createInteraction(ctx) {
   function positionRing() {
     if (!focusRing) return;
     const c = ringShown && ringSlug ? shelf.cassettes.get(ringSlug) : null;
-    if (c && c.parent === shelf.group) { if (focusRing.parent !== c) c.add(focusRing); focusRing.visible = true; }
+    if (c) { if (focusRing.parent !== c) c.add(focusRing); focusRing.visible = true; }
     else { focusRing.removeFromParent(); }
   }
   function setRing(slug, on) {
@@ -152,12 +155,12 @@ export function createInteraction(ctx) {
     const slug = pick(e.clientX, e.clientY);
     if ((e.pointerType || lastPointerType) === 'touch') {
       if (fading()) return;
-      if (slug && slug === touchSlug) { touchSlug = null; ctx.emit('select', slug); return; }
+      if (slug && slug === touchSlug) { touchSlug = null; ctx.emit('select', slug, { source: 'touch' }); return; }
       touchSlug = slug;
       setHoverInternal(slug, true); // a miss clears
       return;
     }
-    if (slug) ctx.emit('select', slug);
+    if (slug) ctx.emit('select', slug, { source: 'pointer' });
   }
   container.addEventListener('pointermove', onMove, { passive: true });
   container.addEventListener('pointerleave', onLeave);
@@ -190,7 +193,7 @@ export function createInteraction(ctx) {
     b.textContent = `Open ${p.title}`;
     b.addEventListener('focus', () => {
       touchSlug = null; focusedSlug = p.slug;
-      setRing(p.slug, keyboardModality || !!b.matches?.(':focus-visible'));
+      setRing(p.slug, forceRing ?? (keyboardModality || !!b.matches?.(':focus-visible')));
       setHoverInternal(p.slug, true);
     });
     b.addEventListener('blur', (e) => {
@@ -199,7 +202,7 @@ export function createInteraction(ctx) {
       setRing(null, false);
       if (hover === p.slug) setHoverInternal(null, true);
     });
-    b.addEventListener('click', () => ctx.emit('select', p.slug));
+    b.addEventListener('click', () => ctx.emit('select', p.slug, { source: 'keyboard' }));
     // Tab: this cassette -> its panel links -> next cassette. Shift+Tab reverses (into the previous cassette's last link, if it has links).
     b.addEventListener('keydown', (e) => {
       if (e.key !== 'Tab') return;
@@ -238,6 +241,16 @@ export function createInteraction(ctx) {
     get hover() { return hover; },
     setHover(slug) { setHoverInternal(slug, false); },
     refresh() { ctx.requestRender(); },
+    focusProxy(slug, { ring = null } = {}) {
+      const b = buttons.get(slug);
+      if (!b) return false;
+      forceRing = ring;
+      try {
+        if (document.activeElement === b) { setRing(slug, ring ?? ringShown); setHoverInternal(slug, true); } else b.focus();
+      } finally { forceRing = null; }
+      return document.activeElement === b;
+    },
+    get ring() { return ringShown && focusRing?.parent ? { slug: ringSlug, parent: focusRing.parent.userData?.slug ?? null, inDeck: focusRing.parent.parent !== shelf.group } : null; },
     buttons,
     dispose() {
       disposed = true; remove();

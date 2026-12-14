@@ -71,3 +71,27 @@ test('broken storage does not throw', () => {
   assert.doesNotThrow(() => snd.setMuted(true));
   assert.equal(snd.muted, true);
 });
+
+test('hover tick is rate-limited to one per 120 ms; muted or locked plays do not use up the gap', async () => {
+  const { Ctx, made } = fakeCtx();
+  let t = 1000;
+  const snd = createSound(fakeStorage(), Ctx, () => t);
+  snd.play('hover'); // before unlock: silent, and must not start the gap
+  assert.equal(made.length, 0);
+  await snd.unlock();
+  snd.play('hover');
+  const one = made.length;
+  assert.ok(one > 0);
+  t += 119; snd.play('hover');
+  assert.equal(made.length, one, 'inside the gap');
+  t += 1; snd.play('hover');
+  assert.ok(made.length > one, 'at 120 ms it plays');
+  const two = made.length;
+  t += 200; snd.setMuted(true); snd.play('hover');
+  assert.equal(made.length, two, 'muted');
+  snd.setMuted(false); t += 1; snd.play('hover');
+  assert.ok(made.length > two, 'a muted call must not have consumed the gap');
+  const three = made.length;
+  t += 1; snd.play('insert'); // other sounds are not limited
+  assert.ok(made.length > three);
+});

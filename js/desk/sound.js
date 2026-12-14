@@ -6,7 +6,10 @@ const DB24 = 0.063; // -24 dB
 
 // Contract extension (additive, ruled acceptable): optional 2nd parameter `AudioCtor` injects an AudioContext
 // constructor (null disables audio); it exists for unit tests and defaults to the browser AudioContext.
-export function createSound(storage, AudioCtor) {
+// A 3rd optional parameter `now` injects a millisecond clock (tests). The hover tick is rate-limited to one per HOVER_GAP_MS;
+// a play() that is dropped for being muted or before unlock() does not count towards the gap.
+export const HOVER_GAP_MS = 120;
+export function createSound(storage, AudioCtor, now = () => globalThis.performance?.now?.() ?? Date.now()) {
   let store = storage;
   if (store === undefined) { try { store = globalThis.localStorage; } catch { store = null; } }
   const Ctor = AudioCtor === undefined ? (globalThis.AudioContext ?? globalThis.webkitAudioContext ?? null) : AudioCtor;
@@ -15,6 +18,7 @@ export function createSound(storage, AudioCtor) {
   try { muted = store?.getItem(KEY) === '1'; } catch { /* storage blocked: start unmuted */ }
   let ctx = null;
   let noise = null;
+  let lastHover = -Infinity;
 
   function noiseBuffer() {
     if (noise) return noise;
@@ -75,6 +79,11 @@ export function createSound(storage, AudioCtor) {
     },
     play(name) {
       if (muted || !ctx || ctx.state === 'closed' || !voices[name]) return;
+      if (name === 'hover') {
+        const t = now();
+        if (t - lastHover < HOVER_GAP_MS) return;
+        lastHover = t;
+      }
       try { voices[name](); } catch { /* audio must never break the page */ }
     },
     setMuted(m) {

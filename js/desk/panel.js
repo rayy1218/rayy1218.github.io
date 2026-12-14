@@ -46,8 +46,7 @@ function safeHref(h) {
 
 export function createPanel({ root, imageUrl } = {}) {
   if (!root) return { showProject() {} };
-  // main.js (stream B) still passes the placeholder '/assets/desk/panel.jpg'; the real, credited asset is tokyo-night.jpg.
-  const url = imageUrl && !/\/panel\.jpg$/.test(imageUrl) ? imageUrl : DEFAULT_IMAGE;
+  const url = imageUrl || DEFAULT_IMAGE;
   const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   root.textContent = '';
