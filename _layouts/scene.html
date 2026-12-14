@@ -11,8 +11,17 @@
   <link rel="stylesheet" href="/css/desk.css">
   <link rel="stylesheet" href="/css/desk-panel.css">
   <script>
-    /* Decide before first paint: show the login once per tab session (never for ?nowebgl=1). */
-    try { if (sessionStorage.getItem('desk.loggedIn') !== '1' && !/[?&]nowebgl=1/.test(location.search)) document.documentElement.classList.add('desk-login'); } catch (e) { document.documentElement.classList.add('desk-login'); }
+    /* Before first paint: show the login once per tab session; for returning sessions optimistically assume the desk.
+       Watchdog: if the module never boots (blocked, unsupported, failed), fall back to the plain listing. */
+    (function () {
+      var c = document.documentElement.classList, d = false;
+      try { d = sessionStorage.getItem('desk.loggedIn') === '1'; } catch (e) {}
+      if (!/[?&]nowebgl=1/.test(location.search)) {
+        if (!d) c.add('desk-login');
+        else if ('WebGL2RenderingContext' in window) c.add('desk-on');
+      }
+      setTimeout(function () { if (!window.__desk) { c.remove('desk-login'); c.remove('desk-on'); } }, 8000);
+    })();
   </script>
   <script type="importmap">
   {
@@ -22,11 +31,11 @@
     }
   }
   </script>
-  <script type="module" src="/js/desk/main.js"></script>
+  <script type="module" src="/js/desk/main.js" onerror="document.documentElement.classList.remove('desk-login','desk-on')"></script>
 </head>
 <body class="desk-body">
   <main id="desk">
-    <div id="login" role="dialog" aria-label="Log in">
+    <div id="login" role="dialog" aria-modal="true" aria-label="Log in">
       <div class="login-card">
         <p class="login-time" data-login="time"></p>
         <p class="login-date" data-login="date"></p>
@@ -36,9 +45,14 @@
           <span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span><span class="login-dot"></span>
         </div>
         <button type="button" class="login-prompt" data-login="prompt" hidden>press Enter or click to log in</button>
-        <p class="login-status" data-login="status" role="status" aria-live="polite"></p>
       </div>
     </div>
+    <p class="login-status" data-login="status" role="status" aria-live="polite"></p>
+    <script>
+      (function () { var n = new Date(), t = document.querySelector('[data-login="time"]'), e = document.querySelector('[data-login="date"]');
+        try { t.textContent = n.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+          e.textContent = n.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^(\w+)/, '$1,'); } catch (x) {} })();
+    </script>
     <div id="clock" aria-hidden="true"><span class="clock-time"></span><span class="clock-date"></span></div>
     <div id="welcome"><p class="welcome-title">Welcome</p><p class="welcome-sub">hope my work strikes a chord with you</p></div>
     <div id="scene"></div>

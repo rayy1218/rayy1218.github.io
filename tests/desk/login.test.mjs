@@ -22,7 +22,7 @@ test('dotsFilled', () => {
 // Minimal fake DOM.
 function el() {
   const cls = new Set();
-  return { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)) },
+  return { classList: { add: (...c) => c.forEach((x) => cls.add(x)), remove: (...c) => c.forEach((x) => cls.delete(x)), contains: (c) => cls.has(c), toggle: (c, f) => (f ? cls.add(c) : cls.delete(c)) },
     attrs: {}, listeners: {}, hidden: false, textContent: '',
     setAttribute(k, v) { this.attrs[k] = String(v); }, addEventListener(t, f) { this.listeners[t] = f; }, focus() { this.focused = true; } };
 }
@@ -31,10 +31,11 @@ function fakeRoot() {
   const parts = { prompt: el(), time: el(), date: el(), status: el(), bar: el() };
   const html = el();
   const root = el();
-  root.ownerDocument = { documentElement: html, addEventListener() {} };
+  const docListeners = {};
+  root.ownerDocument = { documentElement: html, addEventListener(t, f) { docListeners[t] = f; }, removeEventListener(t) { delete docListeners[t]; }, docListeners };
   root.querySelectorAll = (s) => (s === '.login-dot' ? dots : []);
   root.querySelector = (s) => parts[s.match(/data-login="(\w+)"/)?.[1]] ?? null;
-  return { root, dots, parts, html };
+  return { root, dots, parts, html, docListeners };
 }
 
 test('setProgress fills dots', () => {
@@ -61,11 +62,39 @@ test('ready reveals prompt; unlock fires once and sets flag', () => {
   assert.deepEqual(s.set, ['desk.loggedIn', '1']);
 });
 
-test('setFailed unlocks without prompt; hidden when flag set', () => {
+test('setFailed hides without calling onUnlock (no gesture); hidden when flag set', () => {
   const f = fakeRoot();
-  const l = createLogin({ root: f.root, onUnlock() {}, storage: store(null) });
+  let n = 0;
+  const l = createLogin({ root: f.root, onUnlock: () => n++, storage: store(null) });
   l.setFailed();
   assert.equal(l.isShown, false);
+  assert.equal(n, 0);
+  assert.equal(f.html.classList.contains('desk-login'), false);
+  assert.equal(f.root.classList.contains('done'), true);
   const g = fakeRoot();
   assert.equal(createLogin({ root: g.root, onUnlock() {}, storage: store('1') }).isShown, false);
+});
+
+test('Enter unlocks only once ready, and the key listener is removed after', () => {
+  const f = fakeRoot();
+  let n = 0;
+  const l = createLogin({ root: f.root, onUnlock: () => n++, storage: store(null) });
+  f.docListeners.keydown({ key: 'Enter', target: {} });
+  assert.equal(n, 0);
+  l.setReady();
+  f.docListeners.keydown({ key: 'Enter', repeat: true, target: {} });
+  assert.equal(n, 0);
+  f.docListeners.keydown({ key: 'Enter', target: {} });
+  assert.equal(n, 1);
+  assert.equal(f.docListeners.keydown, undefined);
+  assert.equal(f.html.classList.contains('desk-login'), false);
+});
+
+test('blocked storage does not throw', () => {
+  const bad = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.equal(shouldShowLogin(bad), true);
+  const f = fakeRoot();
+  const l = createLogin({ root: f.root, onUnlock() {}, storage: bad });
+  l.setReady(); l.unlock();
+  assert.equal(l.isShown, false);
 });

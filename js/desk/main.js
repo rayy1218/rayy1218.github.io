@@ -35,8 +35,8 @@ function paintClock() {
 }
 
 function toFallback() {
-  root.classList.remove('desk-on');
-  login?.setFailed();
+  root.classList.remove('desk-on', 'desk-login');
+  try { login?.setFailed(); } catch { /* classes already cleared */ }
   st.mode = 'fallback';
 }
 
@@ -72,14 +72,19 @@ function hover(slug) {
 }
 
 async function boot() {
+  login = createLogin({ root: $('login'), onUnlock: () => { sound?.unlock().catch(() => {}); } });
   const support = detectSupport(window);
   if (support.webgl2) root.classList.add('desk-on'); // before any await: the listing never flashes
-  sound = createSound();
-  windows = createWindows({ root: $('windows') });
-  panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
-  paintClock();
-  setInterval(paintClock, 1000);
-  login = createLogin({ root: $('login'), onUnlock: () => { sound?.unlock().catch(() => {}); } });
+  try {
+    sound = createSound();
+    windows = createWindows({ root: $('windows') });
+    panel = createPanel({ root: $('panel'), imageUrl: '/assets/desk/panel.jpg' });
+    paintClock();
+    setInterval(paintClock, 1000);
+  } catch (e) {
+    console.warn('desk: setup failed, using fallback', e);
+    return toFallback();
+  }
 
   if (!support.webgl2) return toFallback();
 

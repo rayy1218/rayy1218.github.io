@@ -5,8 +5,8 @@ import { formatClock } from './clock.js';
 const FLAG = 'desk.loggedIn';
 const DOTS = 14;
 
-export function shouldShowLogin(storage = globalThis.sessionStorage) {
-  try { return storage.getItem(FLAG) !== '1'; } catch { return true; }
+export function shouldShowLogin(storage) {
+  try { return (storage ?? globalThis.sessionStorage).getItem(FLAG) !== '1'; } catch { return true; }
 }
 
 export function dotsFilled(p, total = DOTS) {
@@ -18,11 +18,11 @@ export function dotsFilled(p, total = DOTS) {
 export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
   const doc = root.ownerDocument;
   const html = doc?.documentElement;
-  const part = (n) => root.querySelector(`[data-login="${n}"]`);
+  const part = (n) => root.querySelector(`[data-login="${n}"]`) ?? doc?.querySelector?.(`[data-login="${n}"]`) ?? null;
   const dots = Array.from(root.querySelectorAll('.login-dot'));
   const prompt = part('prompt');
   const bar = part('bar');
-  const status = part('status');
+  const status = part('status'); // lives outside #login so announcements survive the hide
   const timeEl = part('time');
   const dateEl = part('date');
   let store = storage;
@@ -31,6 +31,7 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
   let shown = shouldShowLogin(store ?? undefined);
   let ready = false;
   let timer = null;
+  let onKey = null;
 
   const tick = () => {
     const c = formatClock(new Date());
@@ -38,13 +39,44 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
     if (dateEl) dateEl.textContent = c.date;
   };
 
-  function finish() {
+  const reduced = () => {
+    try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  };
+
+  // Move the big login clock onto the top-left widget while the overlay fades (skipped for reduced motion).
+  // Measured BEFORE the state change, so style recalc keeps the overlay rendered and the fade can transition.
+  function flyClock() {
+    try {
+      const from = timeEl?.getBoundingClientRect?.();
+      const to = doc?.querySelector?.('#clock .clock-time')?.getBoundingClientRect?.();
+      if (!from || !to || !from.width || !to.width || reduced()) return;
+      timeEl.style.transformOrigin = '0 0';
+      timeEl.style.transition = 'transform 0.5s ease';
+      timeEl.style.transform = `translate(${to.left - from.left}px, ${to.top - from.top}px) scale(${to.width / from.width})`;
+    } catch { /* cosmetic only */ }
+  }
+
+  function teardown() {
     shown = false;
     if (timer) clearInterval(timer);
-    try { store?.setItem(FLAG, '1'); } catch { /* private mode: login just shows again */ }
+    if (onKey) doc?.removeEventListener?.('keydown', onKey);
+    try { store?.setItem(FLAG, '1'); } catch { /* storage blocked: login just shows again next time */ }
     html?.classList.remove('desk-login');
-    root.classList.add('leaving');
     root.setAttribute('aria-hidden', 'true');
+  }
+
+  function hideNow() { root.classList.add('leaving', 'done'); }
+
+  // Real user gesture only: animate out, then call onUnlock (sound may start).
+  function finishByUser() {
+    flyClock();
+    teardown();
+    root.classList.add('leaving');
+    let fin = false;
+    const done = () => { if (fin) return; fin = true; root.classList.add('done'); };
+    root.addEventListener('transitionend', (e) => { if (e.target === root && e.propertyName === 'opacity') done(); });
+    const t = setTimeout(done, 900);
+    t.unref?.();
     onUnlock();
   }
 
@@ -63,14 +95,17 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
       if (prompt) { prompt.hidden = false; prompt.focus?.(); }
       if (status) status.textContent = 'Ready. Press Enter or click to log in.';
     },
+    // No gesture: hide the login and let the fallback listing show. Never calls onUnlock.
     setFailed() {
       if (!shown) return;
       if (status) status.textContent = 'The 3D desk could not load. Showing the plain list instead.';
-      finish();
+      teardown();
+      hideNow();
     },
+    // Called from a user gesture (click / Enter) or the test hook.
     unlock() {
       if (!shown) return;
-      finish();
+      finishByUser();
     },
     get isShown() { return shown; },
   };
@@ -83,11 +118,12 @@ export function createLogin({ root, onUnlock = () => {}, storage } = {}) {
     const go = () => { if (ready) api.unlock(); };
     prompt?.addEventListener('click', go);
     root.addEventListener('click', go);
-    doc?.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target !== prompt) go();
-    });
+    onKey = (e) => {
+      if (e.key === 'Enter' && !e.repeat && !e.isComposing && e.target !== prompt) go();
+    };
+    doc?.addEventListener('keydown', onKey);
   } else {
-    root.classList.add('leaving');
+    hideNow();
     root.setAttribute('aria-hidden', 'true');
   }
   return api;
