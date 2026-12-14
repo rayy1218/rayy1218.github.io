@@ -12,7 +12,9 @@ import { toGlyphGrid } from './ascii.js';
 export const HOLD_MS = 1500;
 export const FPS = 12;
 const DEFAULT_IMAGE = '/assets/desk/tokyo-night.jpg';
-const RAMP = ' .:-=+*#%@';
+const RAMP = ' .+xX08S#@'; // dense characters at the bright end, like the reference
+const REBUILD_MS = 150;
+const LIVE_MS = 300;
 const MONO = '"JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace';
 
 const el = (tag, cls, text) => {
@@ -24,7 +26,7 @@ const el = (tag, cls, text) => {
 
 // Pure: sampled RGBA (cols*rows*4) -> luminance 0..1 per cell. Only the brightest part of the picture gets glyphs: `lum` is remapped so the
 // threshold (a percentile of the picture itself) becomes 0 and the brightest pixel 1.
-export function glyphLuminance(rgba, cols, rows, keep = 0.34) {
+export function glyphLuminance(rgba, cols, rows, keep = 0.34, gamma = 0.7) {
   const n = cols * rows, raw = new Float32Array(n);
   for (let i = 0; i < n; i++) raw[i] = Math.max(rgba[i * 4], rgba[i * 4 + 1], rgba[i * 4 + 2]) / 255 * 0.75 + (0.2126 * rgba[i * 4] + 0.7152 * rgba[i * 4 + 1] + 0.0722 * rgba[i * 4 + 2]) / 255 * 0.25; // value-weighted: saturated reds/cyans glow too
   const sorted = Float32Array.from(raw).sort();
@@ -32,8 +34,14 @@ export function glyphLuminance(rgba, cols, rows, keep = 0.34) {
   const top = sorted[n - 1] || 1;
   const span = Math.max(1e-3, top - thr);
   const lum = new Float32Array(n);
-  for (let i = 0; i < n; i++) lum[i] = raw[i] > thr ? Math.min(1, (raw[i] - thr) / span) : 0;
+  for (let i = 0; i < n; i++) lum[i] = raw[i] > thr ? Math.min(1, Math.pow((raw[i] - thr) / span, gamma)) : 0; // gamma lifts the lit cells into the dense end of the ramp
   return lum;
+}
+
+// Only http(s) links (or same-origin paths) from projects.json become anchors.
+function safeHref(h) {
+  if (typeof h !== 'string' || !h) return null;
+  try { const u = new URL(h, location.href); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null; } catch { return null; }
 }
 
 export function createPanel({ root, imageUrl } = {}) {
@@ -43,19 +51,24 @@ export function createPanel({ root, imageUrl } = {}) {
   const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   root.textContent = '';
-  root.classList.add('panel-box');
+  root.setAttribute('aria-label', 'Project details');
+  root.tabIndex = -1;
+  const coarse = !!window.matchMedia?.('(pointer: coarse)').matches;
   const canvas = el('canvas', 'panel-tokyo');
   canvas.setAttribute('aria-hidden', 'true');
-  const hint = el('p', 'panel-hint', 'pick a cassette');
+  const hint = el('p', 'panel-hint', coarse ? 'tap a cassette' : 'pick a cassette');
   hint.setAttribute('aria-hidden', 'true');
   const view = el('div', 'panel-project');
   view.hidden = true;
-  view.setAttribute('aria-live', 'polite');
-  root.append(canvas, hint, view);
+  const live = el('p', 'panel-live'); // screen readers: only "<title>, <Month Year>", debounced; the summary is aria-describedby on the cassette button
+  live.setAttribute('aria-live', 'polite');
+  live.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;';
+  root.append(canvas, hint, view, live);
   root.dataset.view = 'idle';
 
   // ----- project view -------------------------------------------------------------------------------------------------------------------
-  let shown = null, wanted = null, over = false, timer = 0;
+  let shown = null, wanted = null, pointerOver = false, focusIn = false, timer = 0, liveTimer = 0;
+  const held = () => pointerOver || focusIn;
 
   function renderProject(p) {
     view.textContent = '';
@@ -67,12 +80,12 @@ export function createPanel({ root, imageUrl } = {}) {
       for (const s of p.stack) ul.append(el('li', null, s));
       view.append(ul);
     }
-    const links = [['Demo', p.demo], ['Code', p.code]].filter(([, href]) => href);
+    const links = [['Demo', p.demo], ['Code', p.code]].filter(([, href]) => safeHref(href));
     if (links.length) {
       const d = el('div', 'panel-links');
       for (const [label, href] of links) {
         const a = el('a', 'panel-link', label);
-        a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.href = safeHref(href); a.target = '_blank'; a.rel = 'noopener noreferrer';
         d.append(a);
       }
       view.append(d);
@@ -82,8 +95,11 @@ export function createPanel({ root, imageUrl } = {}) {
   function apply(p) {
     clearTimeout(timer); timer = 0;
     if (p === shown) return;
+    if (view.contains(document.activeElement)) root.focus({ preventScroll: true }); // the focused link is about to vanish
     shown = p;
-    if (p) renderProject(p); else view.textContent = '';
+    if (p) { renderProject(p); root.dataset.slug = p.slug; } else { view.textContent = ''; delete root.dataset.slug; }
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => { live.textContent = p ? [p.title, p.dateLabel].filter(Boolean).join(', ') : ''; }, LIVE_MS);
     view.hidden = !p;
     hint.hidden = !!p;
     root.dataset.view = p ? 'project' : 'idle';
@@ -92,14 +108,14 @@ export function createPanel({ root, imageUrl } = {}) {
 
   function arm() {
     clearTimeout(timer);
-    timer = setTimeout(() => { timer = 0; if (!wanted && !over) apply(null); }, HOLD_MS);
+    timer = setTimeout(() => { timer = 0; if (!wanted && !held()) apply(null); }, HOLD_MS);
   }
 
-  root.addEventListener('pointerenter', () => { over = true; clearTimeout(timer); timer = 0; });
-  root.addEventListener('pointerleave', () => { over = false; if (!wanted && shown) arm(); });
+  root.addEventListener('pointerenter', () => { pointerOver = true; clearTimeout(timer); timer = 0; });
+  root.addEventListener('pointerleave', () => { pointerOver = false; if (!wanted && shown && !held()) arm(); });
   // Keyboard users tabbing through the links keep the project too.
-  root.addEventListener('focusin', () => { over = true; clearTimeout(timer); timer = 0; });
-  root.addEventListener('focusout', () => { over = false; if (!wanted && shown) arm(); });
+  root.addEventListener('focusin', () => { focusIn = true; clearTimeout(timer); timer = 0; });
+  root.addEventListener('focusout', () => { focusIn = false; if (!wanted && shown && !held()) arm(); });
 
   // ----- ASCII canvas -------------------------------------------------------------------------------------------------------------------
   const img = new Image();
@@ -118,7 +134,7 @@ export function createPanel({ root, imageUrl } = {}) {
     const r = root.getBoundingClientRect();
     const cssW = Math.round(r.width), cssH = Math.round(r.height);
     if (!cssW || !cssH || !imgReady) return false;
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1);
     w = Math.round(cssW * dpr); h = Math.round(cssH * dpr);
     canvas.width = w; canvas.height = h;
 
@@ -131,7 +147,7 @@ export function createPanel({ root, imageUrl } = {}) {
     bg.fillStyle = vg; bg.fillRect(0, 0, w, h);
 
     // glyph grid, computed once per resize
-    const font = cssW < 300 || cssH < 260 ? 10 : 12;
+    const font = cssW < 300 || cssH < 260 ? 11 : 13;
     const cw = font * 0.6, ch = font * 1.18;
     const cols = Math.max(8, Math.floor(cssW / cw)), rows = Math.max(4, Math.floor(cssH / ch));
     const probe = mk(cols, rows), pg = probe.getContext('2d', { willReadFrequently: true });
@@ -171,7 +187,7 @@ export function createPanel({ root, imageUrl } = {}) {
       if (!('filter' in t)) continue;
       const tmp = mk(w, h), tg = tmp.getContext('2d');
       tg.filter = `blur(${Math.round(font * 0.9 * dpr)}px)`; tg.drawImage(L, 0, 0);
-      t.globalCompositeOperation = 'lighter'; t.globalAlpha = 0.9; t.drawImage(tmp, 0, 0);
+      t.globalCompositeOperation = 'lighter'; t.globalAlpha = 0.6; t.drawImage(tmp, 0, 0);
     }
     layers.base = base; layers.a = la; layers.b = lb;
     return true;
@@ -201,7 +217,7 @@ export function createPanel({ root, imageUrl } = {}) {
     if (now - last >= 1000 / FPS - 2) { last = now; draw(now / 1000); }
     raf = requestAnimationFrame(tick);
   }
-  const shouldRun = () => !reduced && visible && !document.hidden && !shown && !!layers.base;
+  const shouldRun = () => !reduced && visible && !document.hidden && !shown && !!layers.base && !document.documentElement.classList.contains('desk-login');
   function syncLoop() {
     if (shouldRun()) { if (!raf) raf = requestAnimationFrame(tick); }
     else { cancelAnimationFrame(raf); raf = 0; }
@@ -213,20 +229,26 @@ export function createPanel({ root, imageUrl } = {}) {
   img.onload = () => { imgReady = true; started = true; rebuild(); };
   img.onerror = () => { started = true; }; // no photo: the panel stays a dark box, the project view still works
   img.decoding = 'async';
-  img.src = url;
+  let requested = false;
+  const request = () => { if (!requested) { requested = true; img.src = url; } }; // lazily: nothing is fetched while the panel is display:none (fallback mode)
 
   if (typeof ResizeObserver !== 'undefined') {
-    let lastW = 0, lastH = 0;
+    let lastW = 0, lastH = 0, rebuildTimer = 0;
     new ResizeObserver(() => {
       const r = root.getBoundingClientRect();
-      if (Math.round(r.width) === lastW && Math.round(r.height) === lastH) return;
-      lastW = Math.round(r.width); lastH = Math.round(r.height);
-      if (imgReady) rebuild();
+      const cw = Math.round(r.width), chh = Math.round(r.height);
+      if (!cw || !chh) return;
+      request();
+      if (cw === lastW && chh === lastH) return;
+      lastW = cw; lastH = chh;
+      if (!imgReady) return;
+      clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, REBUILD_MS); // the stale layers stay on screen meanwhile
     }).observe(root);
-  }
+  } else request();
   if (typeof IntersectionObserver !== 'undefined') {
     new IntersectionObserver((e) => { visible = e[e.length - 1].isIntersecting; syncLoop(); }).observe(root);
   }
+  new MutationObserver(syncLoop).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); // login shown/hidden
   document.addEventListener('visibilitychange', syncLoop);
 
   return {
@@ -234,7 +256,7 @@ export function createPanel({ root, imageUrl } = {}) {
       wanted = p ?? null;
       if (wanted) return apply(wanted);
       if (!shown) return;
-      if (!over) arm();
+      if (!held()) arm();
     },
     get started() { return started; },
   };

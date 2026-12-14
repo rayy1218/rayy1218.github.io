@@ -3,16 +3,16 @@
  * Variables this file relies on (all optional, defaults shown; set them on :root or #desk from desk.css):
  *   --dock-h        64px     height of the dock including its bottom gap; the phone bottom sheet sits above it
  *   --panel-gap     2vw      gap between the panel and the viewport edge (desktop)
- *   --panel-w       28vw     panel width on desktop (right third of the viewport, as in Ray's sketch)
+ *   --panel-w       clamp(230px, 27vw, 520px)  panel width on desktop (right third of the viewport, as in Ray's sketch; narrower on 768-1000 px so it never covers a cassette)
  *   --panel-top     5.5rem   top edge on desktop
  *   --panel-bottom  7rem     bottom edge on desktop (clears the dock)
- *   --panel-h-phone 192px    bottom sheet height on phones (< 768px)
+ *   --panel-h-phone 192px    bottom sheet height on phones (< 768px); default shrinks on short phones so it stays under the deck
  * Uses --font / --mono / --accent / --text-2 from desk.css when present.
  */
 #panel {
   position: fixed; z-index: 10;
   right: var(--panel-gap, 2vw); top: var(--panel-top, 5.5rem); bottom: var(--panel-bottom, 7rem);
-  width: var(--panel-w, 28vw); min-width: 280px; max-width: 520px;
+  width: var(--panel-w, clamp(230px, 27vw, 520px)); max-width: calc(100vw - 4vw);
   box-sizing: border-box; overflow: hidden; display: none;
   border-radius: 14px; border: 1px solid rgba(120, 170, 255, 0.16);
   background: #050816;
@@ -32,11 +32,13 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
 
 #panel .panel-project {
   position: absolute; inset: 0; box-sizing: border-box; padding: 1.6rem 1.5rem; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 0.9rem; justify-content: flex-end;
+  display: flex; flex-direction: column; gap: 0.9rem; justify-content: flex-start; /* the body scrolls; the title is always reachable */
   background: linear-gradient(to bottom, rgba(4, 7, 20, 0.25), rgba(4, 7, 20, 0.82) 45%, rgba(4, 7, 20, 0.92));
   color: #eef3ff; animation: panel-in 0.22s ease-out;
 }
 #panel .panel-project[hidden] { display: none; }
+#panel .panel-project > * { flex-shrink: 0; }
+#panel .panel-project > :first-child { margin-top: auto; } /* bottom-aligned while it fits, top-aligned and scrollable when it does not */
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 #panel .panel-title { margin: 0; font: 600 clamp(1.4rem, 2.1vw, 1.9rem)/1.15 var(--font, Inter, system-ui, sans-serif); color: #fff; text-shadow: 0 0 18px rgba(90, 150, 255, 0.45); }
 #panel .panel-date { margin: 0; font: 500 0.75rem var(--mono, ui-monospace, monospace); letter-spacing: 0.1em; text-transform: uppercase; color: #8fd8ff; }
@@ -58,9 +60,10 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
   #panel {
     left: 0.75rem; right: 0.75rem; top: auto; width: auto; min-width: 0; max-width: none;
     bottom: calc(var(--dock-h, 64px) + 0.9rem + env(safe-area-inset-bottom, 0px));
-    height: var(--panel-h-phone, 192px); border-radius: 12px;
+    height: var(--panel-h-phone, min(192px, max(110px, calc(33vh - var(--dock-h, 64px) - 0.9rem - 6px)))); /* deck bottom sits at ~67% of the height: the sheet never reaches it */ border-radius: 12px;
   }
-  #panel .panel-project { padding: 0.9rem 1rem; gap: 0.5rem; justify-content: center; }
+  #panel .panel-project { padding: 0.8rem 1rem; gap: 0.45rem; }
+  #panel .panel-project > :first-child { margin-top: 0; }
   #panel .panel-title { font-size: 1.25rem; }
   #panel .panel-summary { font-size: 0.85rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   #panel .panel-hint { bottom: 0.5rem; }
