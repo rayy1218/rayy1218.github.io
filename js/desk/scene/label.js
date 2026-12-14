@@ -1,19 +1,20 @@
 // Cassette label paper: pure text fitting (unit-tested) + the canvas painter.
 //
-// The label is drawn in a 150 x 58 "design px" space (the paper is 88 x 34 mm; 28 px title = ~19 px on screen at 1280 x 800) and the canvas is scaled up by `scale`
-// (6 on high, 4 on low) so the text stays crisp at the ~115 px a cassette is wide on a 1280 x 800 screen.
+// The label is drawn in a 150 x 84 "design px" space (paper 88 x 49 mm; a 28 px title is ~19 px on screen at 1280 x 800) and the canvas is scaled up
+// by `scale` (4 on high, 3 on low): with mipmaps + anisotropy that stays crisp at the ~115 px a cassette is wide on screen.
 import { rng } from './textures.js';
 
 export const LABEL_W = 150;
-export const LABEL_H = 58;
-const K = LABEL_W / 200; // the paper decoration is laid out on a 200 x 77 grid and scaled by K; the text is in real design px
+export const LABEL_H = 84; // paper is 88 x 49 mm; the window is cut out of it (see cassette.js)
 export const LABEL_MAX_PX = 28;
 export const LABEL_MIN_PX = 16;
-const PAD = 9;
+const PAD = 10;
 
-// Page fonts first (already loaded by the layout), then common handwriting faces, then the system cursive.
-export const TITLE_FONT = '"Bradley Hand", "Segoe Print", "Comic Neue", "Z003", "Apple Chancery", cursive';
-export const DATE_FONT = '"JetBrains Mono", ui-monospace, monospace';
+// Bundled handwriting face (Caveat 600, Latin subset, SIL OFL 1.1, assets/desk/fonts/) so the label looks the same on every OS.
+// System faces only matter until it loads, or if it fails to.
+export const TITLE_FONT = '"DeskHand", "Segoe Print", "Bradley Hand", cursive';
+const font = (px) => `600 ${px}px ${TITLE_FONT}`;
+let fontPromise = null;
 
 // fitLabelText(text, maxWidthPx, measure) -> { text, sizePx }
 //   measure(s) = width of s at the 28 px reference size; widths at other sizes are scaled linearly.
@@ -30,7 +31,7 @@ export function fitLabelText(text, maxWidthPx, measure) {
 
 // fitLabelLines: like fitLabelText, but a title that would be truncated on one line is first tried on two balanced lines
 // (split at a space) at up to TWO_LINE_MAX_PX. -> { lines: string[], sizePx }.
-export const TWO_LINE_MAX_PX = 22;
+export const TWO_LINE_MAX_PX = 19;
 export function fitLabelLines(text, maxWidthPx, measure) {
   const one = fitLabelText(text, maxWidthPx, measure);
   if (one.text === text) return { lines: [text], sizePx: one.sizePx };
@@ -48,48 +49,44 @@ export function fitLabelLines(text, maxWidthPx, measure) {
   return { lines: [one.text], sizePx: one.sizePx };
 }
 
-// Paint the label for `project` into `canvas` (any size with the 200:77 aspect). Safe to call again once web fonts have loaded.
+// Paint the label for `project` into `canvas` (any size with the 150:84 aspect). Safe to call again once the font has loaded.
+// Layout (design px): title strip y 0..43 above the window, window hole y 43..74 (not painted by the mesh), date strip below.
 export function drawLabel(canvas, project, { scale = canvas.width / LABEL_W, seed = 1 } = {}) {
   const g = canvas.getContext('2d');
   const r = rng(seed * 7919 + 13);
   g.setTransform(scale, 0, 0, scale, 0, 0);
-  g.save(); g.scale(K, K);
-  const W = 200, H = 77;
-  // paper
-  g.fillStyle = '#e8dcc0'; g.fillRect(0, 0, W, H);
-  const grad = g.createLinearGradient(0, 0, 0, H);
+  g.fillStyle = '#e8dcc0'; g.fillRect(0, 0, LABEL_W, LABEL_H);
+  const grad = g.createLinearGradient(0, 0, 0, LABEL_H);
   grad.addColorStop(0, 'rgba(255,250,235,0.35)'); grad.addColorStop(1, 'rgba(120,90,50,0.12)');
-  g.fillStyle = grad; g.fillRect(0, 0, W, H);
-  // printed side-A band: red stripe + corner marks, like a stock label
-  g.fillStyle = '#b3342a'; g.fillRect(0, 0, 9, H);
-  g.fillStyle = '#e8dcc0'; g.font = `700 11px ${DATE_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('A', 4.5, 10);
-  // ruled lines
-  g.strokeStyle = 'rgba(70,90,140,0.38)'; g.lineWidth = 0.6;
-  for (const y of [50, 62, 72]) { g.beginPath(); g.moveTo(12, y); g.lineTo(W - 6, y); g.stroke(); }
-  // printed spec
-  g.fillStyle = 'rgba(40,36,30,0.7)'; g.font = `500 7px ${DATE_FONT}`; g.textAlign = 'right'; g.textBaseline = 'alphabetic';
-  g.fillText('C-60  NORMAL BIAS', W - 7, 9);
+  g.fillStyle = grad; g.fillRect(0, 0, LABEL_W, LABEL_H);
+  // printed side-A band
+  g.fillStyle = '#b3342a'; g.fillRect(0, 0, 6, LABEL_H);
+  g.fillStyle = '#e8dcc0'; g.font = `700 7px ${TITLE_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText('A', 3, 8);
 
-  g.restore();
-
-  // handwritten title in blue ballpoint, slightly off-level; long titles go on two lines instead of being cut
-  const measure = (t) => { g.font = `${LABEL_MAX_PX}px ${TITLE_FONT}`; return g.measureText(t).width; };
+  // handwritten title in blue ballpoint; long titles go on two lines instead of being cut
+  const measure = (t) => { g.font = font(LABEL_MAX_PX); return g.measureText(t).width; };
   const fit = fitLabelLines(project.title ?? '', LABEL_W - PAD - 8, measure);
   g.save();
-  g.rotate(-0.012);
-  g.font = `${fit.sizePx}px ${TITLE_FONT}`;
+  g.rotate(-0.01);
+  g.font = font(fit.sizePx);
   g.fillStyle = g.strokeStyle = '#1b2f8c'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.lineWidth = 0.7; g.lineJoin = 'round'; // pen pressure: a touch heavier than the thin cursive face
+  g.lineJoin = 'round';
   fit.lines.forEach((line, i) => {
-    const y = fit.lines.length === 1 ? 33 : 22 + i * 19;
-    g.strokeText(line, PAD, y); g.fillText(line, PAD, y);
+    const y = fit.lines.length === 1 ? 32 : 17 + i * 20;
+    g.lineWidth = 0.5; g.strokeText(line, PAD, y); g.fillText(line, PAD, y);
+    // the writing sits on a ruled line
+    g.save(); g.strokeStyle = 'rgba(70,90,140,0.4)'; g.lineWidth = 0.5;
+    g.beginPath(); g.moveTo(PAD - 2, y + 2.2); g.lineTo(LABEL_W - 5, y + 2.2); g.stroke(); g.restore();
   });
   g.restore();
 
-  // date line, small, typed
-  g.fillStyle = 'rgba(30,30,40,0.78)'; g.font = `500 8px ${DATE_FONT}`; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-  g.fillText(project.dateLabel ?? '', PAD, 52);
+  // small date line under the window, and the stock print
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = 'rgba(30,30,40,0.82)'; g.font = font(10); g.textAlign = 'left';
+  g.fillText(project.dateLabel ?? '', PAD, 82);
+  g.fillStyle = 'rgba(40,36,30,0.55)'; g.font = font(7); g.textAlign = 'right';
+  g.fillText('C-60', LABEL_W - 6, 82);
 
   // wear: faint scuffs and a darker edge
   g.globalAlpha = 0.07; g.strokeStyle = '#4a3a22'; g.lineWidth = 0.4;
@@ -103,12 +100,16 @@ export function drawLabel(canvas, project, { scale = canvas.width / LABEL_W, see
   return fit;
 }
 
-// Resolves once the page fonts the label uses are in (or after `timeoutMs`, so a slow font CDN never blocks the scene).
+// Loads the bundled label font. Resolves true when it is available, false after `timeoutMs` or on failure (labels then use the fallback
+// stack; call this again later and redraw if it resolves true). Safe in node (resolves true).
 export function labelFontsReady(timeoutMs = 1500) {
-  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
-  const loads = Promise.all([
-    document.fonts.load('500 10px "JetBrains Mono"', 'A0'),
-    document.fonts.load(`${LABEL_MAX_PX}px ${TITLE_FONT}`, 'Aa'),
-  ]).catch(() => {}).then(() => document.fonts.ready);
-  return Promise.race([loads, new Promise((r) => setTimeout(r, timeoutMs))]);
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined') return Promise.resolve(true);
+  if (!fontPromise) {
+    const url = new URL('../../../assets/desk/fonts/caveat-600-latin.woff2', import.meta.url).href;
+    const face = new FontFace('DeskHand', `url(${url})`, { weight: '600' });
+    fontPromise = face.load().then(() => { document.fonts.add(face); return true; }).catch(() => false);
+  }
+  return Promise.race([fontPromise, new Promise((r) => setTimeout(() => r(false), timeoutMs))]);
 }
+// Resolves true once the font is in, however late (used for the redraw after a timed-out first pass).
+export const labelFontLoaded = () => (fontPromise ?? Promise.resolve(false));

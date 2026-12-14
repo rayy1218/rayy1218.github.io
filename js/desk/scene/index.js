@@ -8,8 +8,8 @@
 //   ctx.emit(evt, payload)                 fire 'hover' | 'select' to listeners registered with scene.on
 //
 // CASSETTES (Task 5, see shelf.js / cassette.js headers for the full API)
-//   ctx.shelf = {cassettes: Map<slug, Group>, homes: Map<slug, {position, quaternion}>, slots}   one cassette per project, projects.json order
-//   scene.debug() -> {cassettes: [slug...], meshes, cassetteMeshes}   read-only snapshot for smoke tests; also reachable without a handle as
+//   ctx.shelf = {group, cassettes: Map<slug, Group>, homes: Map<slug, {position, quaternion}>, slots, pickables, returnHome(slug)}   one cassette per project, projects.json order
+//   scene.debug() -> {cassettes, meshes, cassetteMeshes, sizes, world}   read-only snapshot for smoke tests; also reachable without a handle as
 //                    document.getElementById('scene').__deskDebug() (main.js does not expose the scene)
 //
 // RENDER LOOP CONTRACT
@@ -28,13 +28,13 @@
 //                    on ctx.invalidateShadows() (call it after moving a shadow caster once), and on every frame in which an
 //                    update function returned true (moving cassettes / deck parts). Hover glow etc. does not need it.
 //   ctx.requestRender() only redraws; ctx.invalidateShadows() redraws AND refreshes shadows.
-import { Scene } from 'three';
+import { Scene, Box3, Vector3, Quaternion } from 'three';
 import { createRenderer, qualitySettings } from './renderer.js';
 import { createCamera } from './camera.js';
 import { buildRoom } from './room.js';
 import { nextFrameDecision } from './loop.js';
 import { populateShelf } from './shelf.js';
-import { labelFontsReady } from './label.js';
+import { labelFontsReady, labelFontLoaded } from './label.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -112,6 +112,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
       }
       o.shadow?.map?.dispose?.();
     });
+    ctx.shelf?.dispose();
     rend?.dispose();
   }
 
@@ -128,10 +129,10 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
 
     const room = buildRoom(ctx);
     ctx.anchors = room.anchors; ctx.lights = room.lights; ctx.room = room;
-    await labelFontsReady(); // labels are painted once, in the right fonts
+    const fontOk = await labelFontsReady(); // the bundled label font is local and small; labels are painted once, in it
     ctx.shelf = populateShelf(ctx);
     ctx.invalidateShadows();
-    labelFontsReady(8000).then(() => { if (disposed) return; for (const c of ctx.shelf.cassettes.values()) c.userData.label.redraw(); ctx.requestRender(); }); // late fonts
+    if (!fontOk) labelFontLoaded().then((ok) => { if (!ok || disposed) return; for (const c of ctx.shelf.cassettes.values()) c.userData.label.redraw(); ctx.requestRender(); }); // timed out: repaint if it still arrives
     progress(0.6);
     await yieldUi();
 
@@ -160,7 +161,23 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     throw e;
   }
 
-  const debug = () => ({ cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: (() => { let n = 0; scene.traverse((o) => { if (o.isMesh && o.visible) n++; }); return n; })(), cassetteMeshes: (() => { let n = 0; ctx.shelf?.group.traverse((o) => { if (o.isMesh) n++; }); return n; })() });
+  // Read-only snapshot for smoke tests. `sizes[slug]` = cassette size in metres with its lean/yaw removed; `world[slug]` = world-space bounding box
+  // [minx,miny,minz,maxx,maxy,maxz] (all must sit on the shelf: x within the board, y above the board top, z in front of the wall).
+  const debug = () => {
+    const sizes = {}, world = {};
+    const box = new Box3(), v = new Vector3(), q0 = new Quaternion();
+    for (const [slug, c] of ctx.shelf?.cassettes ?? []) {
+      scene.updateMatrixWorld(true);
+      box.setFromObject(c); world[slug] = [...box.min.toArray(), ...box.max.toArray()].map((n) => +n.toFixed(4));
+      const q = c.quaternion.clone(); c.quaternion.copy(q0); c.updateMatrixWorld(true);
+      box.setFromObject(c).getSize(v); sizes[slug] = v.toArray().map((n) => +n.toFixed(4));
+      c.quaternion.copy(q); c.updateMatrixWorld(true);
+    }
+    let n = 0, cn = 0;
+    scene.traverse((o) => { if (o.isMesh && o.visible) n++; });
+    ctx.shelf?.group.traverse((o) => { if (o.isMesh) cn++; });
+    return { cassettes: [...(ctx.shelf?.cassettes.keys() ?? [])], meshes: n, cassetteMeshes: cn, sizes, world };
+  };
   container.__deskDebug = debug;
 
   return {
