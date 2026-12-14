@@ -3,11 +3,7 @@
   --bg: #0a0a0f;
   --card: #12121a;
   --text: #fff;
-  --text-2: #94a3b8;
-  --text-3: #64748b;
   --accent: #00d4ff;
-  --font: 'Inter', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); font-family: var(--font); }
@@ -42,7 +38,6 @@ html.desk-on #fallback { display: none; }
 #fallback .post-card .font-mono.text-sm a:last-child { color: var(--accent); }
 
 /* ---- Login (loading) screen: pure HTML/CSS until JS drives it ---- */
-:root { --night-1: #070b17; --night-2: #0d1630; --lamp: #ffb25c; --window: #7fb4ff; }
 #login {
   position: fixed; inset: 0; z-index: 50; display: none;
   align-items: center; justify-content: center; text-align: center;
@@ -71,15 +66,15 @@ html.desk-on #login {
 }
 #login .login-card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding: 1.5rem; max-width: 100%; }
 #login p { margin: 0; }
-#login .login-time { font: 300 clamp(3.5rem, 12vw, 6rem)/1 var(--font); letter-spacing: -0.02em; color: #eef3ff; }
+#login .login-time { font: 300 clamp(3.5rem, 12vw, 6rem)/1 var(--font); letter-spacing: -0.02em; color: var(--ink); }
 #login .login-date { font: 400 1.05rem var(--font); color: var(--text-2); margin-bottom: 2.25rem; }
 #login .login-avatar {
   width: 6rem; height: 6rem; border-radius: 50%; display: grid; place-items: center;
-  font: 600 1.9rem var(--font); letter-spacing: 0.06em; color: #fff3df;
+  font: 600 1.9rem var(--font); letter-spacing: 0.06em; color: var(--cream);
   background: radial-gradient(circle at 30% 25%, #3b4f86, #18244a 70%);
   border: 2px solid rgba(255, 178, 92, 0.55); box-shadow: 0 0 2rem rgba(255, 178, 92, 0.18);
 }
-#login .login-name { font: 500 1.35rem var(--font); margin: 0.9rem 0 1.1rem; color: #eef3ff; }
+#login .login-name { font: 500 1.35rem var(--font); margin: 0.9rem 0 1.1rem; color: var(--ink); }
 #login .login-field {
   display: flex; gap: 0.5rem; align-items: center; justify-content: center;
   padding: 0.85rem 1.25rem; border-radius: 999px;
@@ -89,7 +84,7 @@ html.desk-on #login {
 #login .login-dot.on { background: var(--lamp); transform: scale(1.1); }
 #login .login-prompt {
   margin-top: 1.5rem; padding: 0.6rem 1.1rem; border-radius: 0.5rem; cursor: pointer;
-  font: 400 0.9rem var(--mono); color: #eef3ff; background: transparent;
+  font: 400 0.9rem var(--mono); color: var(--ink); background: transparent;
   border: 1px solid rgba(127, 180, 255, 0.35); animation: login-pulse 2.4s ease-in-out infinite;
 }
 #login .login-prompt[hidden] { display: none; }
@@ -108,12 +103,12 @@ html.desk-login #clock, html.desk-login #welcome { opacity: 0; visibility: hidde
   border-radius: 0.75rem; background: rgba(8, 12, 24, 0.55); border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
-#clock .clock-time { font: 500 1.6rem/1.1 var(--font); color: #eef3ff; }
+#clock .clock-time { font: 500 1.6rem/1.1 var(--font); color: var(--ink); }
 #clock .clock-date { font: 400 0.8rem var(--font); color: var(--text-2); }
 #welcome { top: 5.5rem; left: 50%; transform: translateX(-50%); width: min(34rem, 60vw); text-align: center; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
 #welcome p { margin: 0; }
-#welcome .welcome-title { font: 600 clamp(1.8rem, 3.2vw, 2.6rem) var(--font); color: #fff3df; }
-#welcome .welcome-sub { font: 400 clamp(0.95rem, 1.6vw, 1.15rem) var(--font); color: #cdd8f0; margin-top: 0.35rem; }
+#welcome .welcome-title { font: 600 clamp(1.8rem, 3.2vw, 2.6rem) var(--font); color: var(--cream); }
+#welcome .welcome-sub { font: 400 clamp(0.95rem, 1.6vw, 1.15rem) var(--font); color: var(--soft); margin-top: 0.35rem; }
 @media (max-width: 767px) {
   #clock { top: 0.75rem; left: 0.75rem; padding: 0.5rem 0.8rem; }
   #clock .clock-time { font-size: 1.25rem; }
@@ -142,11 +137,11 @@ html.desk-on #windows { display: block; }
 html.desk-login #dock { opacity: 0; visibility: hidden; }
 .dock-btn {
   display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.85rem;
-  border: 0; border-radius: 0.65rem; background: transparent; color: #cdd8f0; cursor: pointer;
+  border: 0; border-radius: 0.65rem; background: transparent; color: var(--soft); cursor: pointer;
   font: 500 0.85rem var(--font); text-decoration: none; white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.dock-btn:hover { background: rgba(127, 180, 255, 0.14); color: #fff3df; }
+.dock-btn:hover { background: rgba(127, 180, 255, 0.14); color: var(--cream); }
 .dock-btn:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
 .dock-btn[aria-pressed="true"] { color: var(--text-3); }
 .dock-slash { display: none; }
@@ -179,18 +174,18 @@ html.desk-login #dock { opacity: 0; visibility: hidden; }
 .win-title { margin: 0; font: 500 0.8rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--lamp); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .win-close {
   display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; padding: 0; cursor: pointer;
-  color: #cdd8f0; background: transparent; border: 1px solid rgba(127, 180, 255, 0.25); border-radius: 0.5rem;
+  color: var(--soft); background: transparent; border: 1px solid rgba(127, 180, 255, 0.25); border-radius: 0.5rem;
 }
-.win-close:hover { color: #fff3df; border-color: var(--lamp); background: rgba(255, 178, 92, 0.1); }
+.win-close:hover { color: var(--cream); border-color: var(--lamp); background: rgba(255, 178, 92, 0.1); }
 .win-close:focus-visible, .win-body:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
 .win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem 1.75rem; }
 .win-note { margin: 0; color: var(--text-2); font: 400 0.95rem var(--mono); }
 .win-note a { color: var(--lamp); }
 
 /* Post / page text inside a window: the standalone pages' prose, restated for the night palette. */
-.win-prose { color: #d6def2; font: 400 1rem/1.7 var(--font); overflow-wrap: anywhere; }
+.win-prose { color: var(--body); font: 400 1rem/1.7 var(--font); overflow-wrap: anywhere; }
 .win-prose > * + * { margin-top: 1rem; }
-.win-prose h1, .win-prose h2, .win-prose h3, .win-prose h4 { color: #fff3df; line-height: 1.25; margin-bottom: 0; font-weight: 600; }
+.win-prose h1, .win-prose h2, .win-prose h3, .win-prose h4 { color: var(--cream); line-height: 1.25; margin-bottom: 0; font-weight: 600; }
 .win-prose h1 { font-size: 1.6rem; }
 .win-prose h2 { font-size: 1.35rem; margin-top: 2rem; }
 .win-prose h3 { font-size: 1.1rem; margin-top: 1.5rem; }
@@ -233,7 +228,7 @@ html.desk-login #dock { opacity: 0; visibility: hidden; }
 .win-prose .text-sm { font-size: 0.875rem; }
 .win-prose .btn-primary-gradient, .win-prose .btn-outline {
   display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.55rem 1rem; border-radius: 0.5rem; text-decoration: none;
-  color: #fff3df; border: 1px solid rgba(255, 178, 92, 0.5);
+  color: var(--cream); border: 1px solid rgba(255, 178, 92, 0.5);
 }
 .win-prose section { margin-top: 2rem; }
 .win-prose .timeline-item { margin-top: 1rem; }

@@ -13,16 +13,17 @@
     tailwind.config = {
       theme: {
         extend: {
+          // Same palette as css/tokens.css: Tailwind reads the CSS variables, so there is one set of hex values.
           colors: {
-            'bg-deep': '#0a0a0f',
-            'bg-card': '#12121a',
-            'bg-elevated': '#1a1a2e',
-            'neon-cyan': '#00d4ff',
-            'neon-purple': '#a855f7',
-            'neon-pink': '#ec4899',
-            'text-primary': '#ffffff',
-            'text-secondary': '#94a3b8',
-            'text-muted': '#64748b',
+            'bg-deep': 'rgb(var(--night-1-rgb) / <alpha-value>)',
+            'bg-card': 'rgb(var(--panel-rgb) / <alpha-value>)',
+            'bg-elevated': 'rgb(var(--panel-2-rgb) / <alpha-value>)',
+            'neon-cyan': 'rgb(var(--window-rgb) / <alpha-value>)',
+            'neon-purple': 'rgb(var(--lamp-rgb) / <alpha-value>)',
+            'neon-pink': 'rgb(var(--rose-rgb) / <alpha-value>)',
+            'text-primary': 'rgb(var(--cream-rgb) / <alpha-value>)',
+            'text-secondary': 'rgb(var(--body-rgb) / <alpha-value>)',
+            'text-muted': 'rgb(var(--text-3-rgb) / <alpha-value>)',
           }
         }
       }
@@ -42,6 +43,7 @@
   {% endif %}
 
   <!-- Custom Styles -->
+  <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/styles.css">
 </head>
 <body class="bg-bg-deep text-text-primary min-h-screen flex flex-col">
