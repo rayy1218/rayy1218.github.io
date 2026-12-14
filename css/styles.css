@@ -361,7 +361,7 @@ body {
   color: var(--text-secondary);
   font-size: 1.0625rem;
   line-height: 1.75;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .prose > * + * {
@@ -492,4 +492,11 @@ body {
   border: 0;
   border-top: 1px solid var(--glass-border);
   margin: 2.5rem 0;
+}
+
+/* Phone screenshots (filename ends -phone.png) stay phone-sized on wide screens */
+.prose img[src$="-phone.png"] {
+  max-width: 360px;
+  display: block;
+  margin-inline: auto;
 }
