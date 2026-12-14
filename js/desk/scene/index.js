@@ -12,6 +12,8 @@
 //   scene.debug() -> {cassettes, meshes, cassetteMeshes, sizes, world}   read-only snapshot for smoke tests; also reachable without a handle as
 //                    document.getElementById('scene').__deskDebug() (main.js does not expose the scene)
 //
+// INTERACTION (Task 7, see interaction.js): ctx.interaction = {setHover, hover, buttons}; pointer/touch/keyboard raycasting, hidden proxy <button>s in #scene.
+//
 // DECK + INSERT/EJECT (Task 6, see deck.js / loader.js / flight.js headers)
 //   ctx.deck = {group, slotTransform, stagingTransform, setDoor, setLoaded, loadedGroup, update, spin, ...}   the tape deck on ctx.anchors.deck
 //   ctx.loader = {insert(slug), eject(), loaded, busy}    scene.insert/eject delegate to it: serialised, ~1 s, resolve when the motion has finished;
@@ -44,6 +46,7 @@ import { populateShelf } from './shelf.js';
 import { labelFontsReady, labelFontLoaded } from './label.js';
 import { createDeck } from './deck.js';
 import { createLoader } from './loader.js';
+import { createInteraction } from './interaction.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -56,7 +59,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
   const scene = new Scene();
   const listeners = { hover: [], select: [] };
   const updates = new Set();
-  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, hover = null, loader = null;
+  let disposed = false, dirty = true, shadowsDirty = true, wasActive = false, raf = 0, loader = null, interaction = null;
   let tabVisible = typeof document === 'undefined' || !document.hidden, onScreen = true;
   let rend = null, cam = null, ro = null, io = null, canvasEl = null;
   let size = { w: 0, h: 0 };
@@ -110,6 +113,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     ro?.disconnect(); io?.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
     canvasEl?.removeEventListener('webglcontextrestored', onRestored);
+    interaction?.dispose();
     cam?.dispose();
     loader?.dispose();
     updates.clear();
@@ -144,6 +148,7 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
     ctx.anchors.deck.add(ctx.deck.group);
     ctx.shelf = populateShelf(ctx);
     loader = ctx.loader = createLoader(ctx, ctx.deck);
+    interaction = ctx.interaction = createInteraction(ctx);
     ctx.invalidateShadows();
     if (!fontOk) labelFontLoaded().then((ok) => { if (!ok || disposed) return; for (const c of ctx.shelf.cassettes.values()) c.userData.label.redraw(); ctx.requestRender(); }); // timed out: repaint if it still arrives
     progress(0.6);
@@ -198,11 +203,11 @@ export async function createDeskScene({ container, projects = [], quality = 'hig
 
   return {
     on(evt, cb) { (listeners[evt] ||= []).push(cb); },
-    setHover(slug) { hover = slug ?? null; ctx.requestRender(); },
-    insert: (slug) => loader.insert(slug),   // see loader.js: serialised, resolves when the motion has finished
-    eject: () => loader.eject(),
+    setHover(slug) { interaction.setHover(slug); }, // programmatic: lifts the cassette, emits nothing (see interaction.js)
+    insert: (slug) => loader.insert(slug).finally(() => interaction?.refresh()),   // see loader.js: serialised, resolves when the motion has finished
+    eject: () => loader.eject().finally(() => interaction?.refresh()),
     get loaded() { return loader ? loader.loaded : null; },
-    get hover() { return hover; },
+    get hover() { return interaction ? interaction.hover : null; },
     get ctx() { return ctx; },
     debug,
     dispose: teardown,
