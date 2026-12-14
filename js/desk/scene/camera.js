@@ -17,9 +17,24 @@ export const CAMERA = {
   dolly: { position: new Vector3(0, -0.06, -0.3), target: new Vector3(0, -0.1, 0.08) }, // full dolly offsets: eases in during insert, back on eject
 };
 
-// The side panel (css/desk-panel.css mirrors this query) only exists in wide landscape viewports. There the camera must not slide the framing
-// towards the panel, so the shelf stays clear of it including a hovered (lifted) cassette; in the bottom-sheet layouts the shelf is centred instead.
-export const SIDE_PANEL_QUERY = '(min-width: 768px) and (min-aspect-ratio: 5/4)';
+// The side panel only exists in wide landscape viewports. This is the single source of truth: trackSidePanel() evaluates the query and mirrors
+// the result as the class `desk-side-panel` on <html>; css/desk-panel.css keys off that class only (the bottom sheet is the default).
+// With the side panel the camera must not slide the framing towards it, so the shelf stays clear of the panel including a hovered (lifted)
+// cassette; in the bottom-sheet layouts the shelf is centred instead.
+// Two ways in: a wide-enough window that is not squarish, or a short landscape window (a phone held sideways, e.g. 844x390 and 740x360), where the
+// aspect is >= 1.6 so the fov is not widened and the shelf keeps the same proportions as on a desktop; a bottom sheet there would cover the deck.
+export const SIDE_PANEL_QUERY = '(min-width: 768px) and (min-aspect-ratio: 5/4), (min-width: 700px) and (min-aspect-ratio: 8/5)';
+export const SIDE_PANEL_CLASS = 'desk-side-panel';
+
+// Toggles SIDE_PANEL_CLASS on `root` now and whenever the query changes. Returns {matches, dispose()}.
+export function trackSidePanel(win = typeof window !== 'undefined' ? window : null, root = win?.document?.documentElement) {
+  const mq = win?.matchMedia?.(SIDE_PANEL_QUERY);
+  if (!mq || !root) return { get matches() { return false; }, dispose() {} };
+  const apply = () => root.classList.toggle(SIDE_PANEL_CLASS, !!mq.matches);
+  apply();
+  mq.addEventListener?.('change', apply);
+  return { get matches() { return !!mq.matches; }, dispose() { mq.removeEventListener?.('change', apply); root.classList.remove(SIDE_PANEL_CLASS); } };
+}
 
 export function createCamera({ reducedMotion, coarse = false }) {
   const camera = new PerspectiveCamera(CAMERA.fov, 1.6, 0.05, 30);
@@ -30,6 +45,7 @@ export function createCamera({ reducedMotion, coarse = false }) {
   const cur = { x: 0, y: 0 };
   const max = MathUtils.degToRad(CAMERA.maxParallaxDeg);
   const parallax = !reducedMotion && !coarse; // touch drags would sway the view while scrolling
+  const sidePanel = trackSidePanel();
   let shift = 0, dolly = 0, dollyScale = 1;
   const tmpP = new Vector3(), tmpT = new Vector3();
 
@@ -48,8 +64,7 @@ export function createCamera({ reducedMotion, coarse = false }) {
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
     dollyScale = Math.min(1, aspect / CAMERA.refAspect); // narrow screens keep the shelf in view: the dolly shrinks with the aspect
-    const side = typeof window !== 'undefined' && !!window.matchMedia?.(SIDE_PANEL_QUERY).matches;
-    shift = side ? 0 : CAMERA.shelfShiftX * Math.min(1, Math.max(0, (CAMERA.refAspect - aspect) / CAMERA.refAspect) * 2);
+    shift = sidePanel.matches ? 0 : CAMERA.shelfShiftX * Math.min(1, Math.max(0, (CAMERA.refAspect - aspect) / CAMERA.refAspect) * 2);
     pose();
   }
 
@@ -79,6 +94,6 @@ export function createCamera({ reducedMotion, coarse = false }) {
       camera.quaternion.copy(base).multiply(offset);
       return Math.abs(cur.x - px) + Math.abs(cur.y - py) > 1e-5;
     },
-    dispose() { if (parallax) window.removeEventListener('pointermove', onMove); },
+    dispose() { sidePanel.dispose(); if (parallax) window.removeEventListener('pointermove', onMove); },
   };
 }

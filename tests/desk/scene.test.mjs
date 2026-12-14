@@ -13,7 +13,7 @@ export async function resolve(s, c, next) {
   return next(s, c);
 }`));
 
-const { createCamera, CAMERA } = await import('../../js/desk/scene/camera.js');
+const { createCamera, CAMERA, trackSidePanel, SIDE_PANEL_QUERY, SIDE_PANEL_CLASS } = await import('../../js/desk/scene/camera.js');
 const { qualitySettings } = await import('../../js/desk/scene/renderer.js');
 const THREE = await import('three');
 
@@ -83,4 +83,24 @@ test('nextFrameDecision: settle frame, reduced motion idling, hidden', async () 
   assert.deepEqual(d({ reducedMotion: true, dirty: true }), { render: true, shadows: false, schedule: false });
   // hidden never renders or schedules
   assert.deepEqual(d({ hidden: true, active: true }), { render: false, shadows: false, schedule: false });
+});
+
+test('side panel decision: one query, mirrored as a class on <html>, live on change, removed on dispose', () => {
+  const classes = new Set();
+  const root = { classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), remove: (c) => classes.delete(c) } };
+  let listener = null;
+  const mq = { matches: true, addEventListener: (t, f) => { if (t === 'change') listener = f; }, removeEventListener: () => { listener = null; } };
+  const asked = [];
+  const win = { matchMedia: (q) => { asked.push(q); return mq; }, document: { documentElement: root } };
+  const t = trackSidePanel(win);
+  assert.deepEqual(asked, [SIDE_PANEL_QUERY]);
+  assert.equal(SIDE_PANEL_CLASS, 'desk-side-panel');
+  assert.ok(classes.has('desk-side-panel') && t.matches);
+  mq.matches = false; listener();
+  assert.ok(!classes.has('desk-side-panel') && !t.matches);
+  mq.matches = true; listener();
+  assert.ok(classes.has('desk-side-panel'));
+  t.dispose();
+  assert.ok(!classes.has('desk-side-panel') && listener === null);
+  assert.equal(trackSidePanel({}).matches, false, 'no matchMedia: sheet layout');
 });

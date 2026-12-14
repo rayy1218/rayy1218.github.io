@@ -61,21 +61,19 @@ html.desk-login #panel { opacity: 0; visibility: hidden; }
 #panel .panel-link:hover, #panel .panel-link:focus-visible { background: rgba(79, 227, 255, 0.18); border-color: #4fe3ff; outline: none; }
 
 /* Bottom sheet under the deck, above the dock (deck door and dock stay uncovered) instead of the side panel when the side panel could not clear the shelf.
- * Breakpoint, from the real camera geometry (measured with the 20 mm hover lift applied): the side panel is used only for width >= 768px AND aspect >= 5/4
- * (SIDE_PANEL_QUERY in js/desk/scene/camera.js is the same query). In that layout the camera does not slide the framing towards the panel (shift 0), which
+ * The decision lives in ONE place: SIDE_PANEL_QUERY in js/desk/scene/camera.js, which trackSidePanel() mirrors as the class `desk-side-panel` on <html>.
+ * This file only keys off that class (sheet = default, no class). Breakpoint, from the real camera geometry (measured with the 20 mm hover lift applied): the side panel is used for width >= 768px AND aspect >= 5/4, or for width >= 700px AND aspect >= 8/5 (phones held sideways: 844x390, 740x360, where the fov is not widened). In that layout the camera does not slide the framing towards the panel (shift 0), which
  * leaves the rightmost lifted cassette >= ~25 px clear of the panel at 768x600; without that shift it overlapped by 2-60 px below ~820 px wide.
  * Portrait tablets, phones and squarish windows (aspect < 5/4) get the sheet: there the widened fov pushes the shelf under the side panel.
- * Verified by the panel smoke check at 768x1024, 768x600, 800x600, 820x640, 1024x700, 1280x800, 390x844, 360x640. */
-@media (max-width: 767px), (max-aspect-ratio: 1249/1000) {
-  #panel {
-    left: 0.75rem; right: 0.75rem; top: auto; width: auto; min-width: 0; max-width: none;
-    bottom: calc(var(--dock-h, 64px) + 0.9rem + env(safe-area-inset-bottom, 0px));
-    height: var(--panel-h-phone, min(192px, max(110px, calc(33vh - var(--dock-h, 64px) - 0.9rem - 6px)))); /* deck bottom sits at ~67% of the height: the sheet never reaches it */ border-radius: 12px;
-  }
-  #panel .panel-project { padding: 0.8rem 1rem; gap: 0.45rem; }
-  #panel .panel-project > :first-child { margin-top: 0; }
-  #panel .panel-title { font-size: 1.25rem; }
-  #panel .panel-summary { font-size: 0.85rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  #panel .panel-hint { bottom: 0.5rem; }
+ * Verified by the panel smoke check at 768x1024, 768x600, 800x600, 820x640, 1024x700, 1280x800, 390x844, 360x640, 844x390, 740x360 (panelsizes check). */
+html:not(.desk-side-panel) #panel {
+  left: 0.75rem; right: 0.75rem; top: auto; width: auto; min-width: 0; max-width: none;
+  bottom: calc(var(--dock-h, 64px) + 0.9rem + env(safe-area-inset-bottom, 0px));
+  height: var(--panel-h-phone, min(192px, max(110px, calc(33vh - var(--dock-h, 64px) - 0.9rem - 6px)))); /* deck bottom sits at ~67% of the height: the sheet never reaches it */ border-radius: 12px;
 }
+html:not(.desk-side-panel) #panel .panel-project { padding: 0.8rem 1rem; gap: 0.45rem; }
+html:not(.desk-side-panel) #panel .panel-project > :first-child { margin-top: 0; }
+html:not(.desk-side-panel) #panel .panel-title { font-size: 1.25rem; }
+html:not(.desk-side-panel) #panel .panel-summary { font-size: 0.85rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+html:not(.desk-side-panel) #panel .panel-hint { bottom: 0.5rem; }
 @media (prefers-reduced-motion: reduce) { #panel .panel-project { animation: none; } #panel { transition: none; } }

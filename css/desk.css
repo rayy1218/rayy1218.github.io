@@ -243,3 +243,11 @@ html.desk-login #dock { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .win { transition: opacity 0.2s linear; transform: translate(-50%, 0); }
 }
+
+/* A phone held sideways (844x390, 740x360) has no room between the clock and the shelf, so the welcome line would sit on top of the cassettes, and
+   the deck door ends only ~50 px above the bottom edge: the dock turns compact so it clears the door. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #welcome { display: none !important; }
+  #dock { bottom: 0.3rem; padding: 0.15rem; }
+  .dock-btn { min-height: 2rem; }
+}
