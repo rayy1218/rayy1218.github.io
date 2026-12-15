@@ -34,3 +34,12 @@ test('glyphLuminance: flat input does not divide by zero', () => {
   const l = glyphLuminance(px([100, 100, 100, 100]), 2, 2);
   assert.ok([...l].every((v) => Number.isFinite(v) && v >= 0 && v <= 1));
 });
+
+test('nextGlyph: stays within one step of its level and never blanks', async () => {
+  const { nextGlyph } = await import('../../js/desk/ascii.js');
+  assert.equal(nextGlyph(5, 9, 0), 4);
+  assert.equal(nextGlyph(5, 9, 0.5), 5);
+  assert.equal(nextGlyph(5, 9, 0.99), 6);
+  assert.equal(nextGlyph(1, 9, 0), 1);
+  assert.equal(nextGlyph(9, 9, 0.99), 9);
+});

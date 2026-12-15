@@ -4,13 +4,17 @@
 //   createPanel({root, imageUrl}) -> {showProject(p | null)}
 //   - showProject(null) does not clear at once: the last project stays for HOLD_MS (1.5 s) so its links stay clickable, and for as long as the
 //     pointer is over the panel. showProject(other) swaps immediately.
-//   - The glyph grid is computed once per resize (pure toGlyphGrid in ascii.js) and pre-rendered into two glow layers; the 12 fps animation
-//     only composites them with a flicker alpha. Reduced motion: one static frame, no flicker. Paused when hidden / off-screen / a project is shown.
+//   - The glyph grid is computed once per resize (pure toGlyphGrid in ascii.js); each glyph is a pre-rendered glow sprite, so the 15 fps
+//     animation (decode-in, reshuffle, twinkle, light wave, scan sweep, sparks, pointer torch) only blits. Reduced motion: one static frame.
+//     Paused when hidden / off-screen / a project is shown / behind the login.
 //   - Container size comes from CSS (see css/desk-panel.css for the variables).
-import { toGlyphGrid } from './ascii.js';
+import { toGlyphGrid, nextGlyph } from './ascii.js';
 
 export const HOLD_MS = 1500;
-export const FPS = 12;
+export const FPS = 15;
+const SWEEP_S = 9, SWEEP_DUR = 2.4; // a scan band crosses the panel for 2.4 s every 9 s
+const INTRO_SCRAMBLE = 0.6;      // seconds each glyph scrambles before it settles, after login
+const POINTER_R = 70;            // css px around the pointer that light up
 const DEFAULT_IMAGE = '/assets/desk/tokyo-night.jpg';
 const RAMP = ' .+xX08S#@'; // dense characters at the bright end, like the reference
 const REBUILD_MS = 150;
@@ -118,10 +122,16 @@ export function createPanel({ root, imageUrl } = {}) {
   root.addEventListener('focusout', () => { focusIn = false; if (!wanted && shown && !held()) arm(); });
 
   // ----- ASCII canvas -------------------------------------------------------------------------------------------------------------------
+  // Every frame: the dimmed photo, a blurred colour wash under the lit areas, then one pre-rendered glowing glyph sprite per lit cell.
+  // Motion (none under reduced motion): the glyphs decode in after login, keep reshuffling within their density band, twinkle on their own
+  // rhythm, a slow light wave crosses the city, a scan band sweeps down every SWEEP_S, stray sparks flare in the dark, and the pointer
+  // brightens and scrambles the glyphs around it and reveals faint ones in the dark parts of the photo.
   const img = new Image();
   let imgReady = false;
-  const layers = { base: null, a: null, b: null };
+  let L = null; // built layers + cells, see build()
   let w = 0, h = 0, dpr = 1, raf = 0, last = 0, visible = true, started = false;
+  let introT0 = -1, pointer = null;
+  const sparks = [];
 
   const cover = (g, cw, ch) => { // draw img like object-fit: cover, biased to the upper-middle of a tall photo
     const s = Math.max(cw / img.naturalWidth, ch / img.naturalHeight);
@@ -146,83 +156,156 @@ export function createPanel({ root, imageUrl } = {}) {
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(2,4,12,0.6)');
     bg.fillStyle = vg; bg.fillRect(0, 0, w, h);
 
-    // glyph grid, computed once per resize
+    // glyph grid, sampled once per resize
     const font = cssW < 300 || cssH < 260 ? 11 : 13;
-    const cw = font * 0.6, ch = font * 1.18;
-    const cols = Math.max(8, Math.floor(cssW / cw)), rows = Math.max(4, Math.floor(cssH / ch));
+    const cols = Math.max(8, Math.floor(cssW / (font * 0.6))), rows = Math.max(4, Math.floor(cssH / (font * 1.18)));
     const probe = mk(cols, rows), pg = probe.getContext('2d', { willReadFrequently: true });
     cover(pg, cols, rows);
     const px = pg.getImageData(0, 0, cols, rows).data;
-    const grid = toGlyphGrid(glyphLuminance(px, cols, rows), cols, rows, RAMP);
-
-    const la = mk(w, h), lb = mk(w, h), ga = la.getContext('2d'), gb = lb.getContext('2d');
-    for (const g of [ga, gb]) {
-      g.scale(dpr, dpr);
-      g.font = `700 ${font + 1}px ${MONO}`; g.textBaseline = 'middle'; g.textAlign = 'center';
-    }
+    const lum = glyphLuminance(px, cols, rows);
+    const grid = toGlyphGrid(lum, cols, rows, RAMP);
     const gx = cssW / cols, gy = cssH / rows;
+
+    // local colour per cell, pushed brighter and more saturated so it reads as light
+    const col = new Uint8ClampedArray(cols * rows * 3);
+    for (let i = 0; i < cols * rows; i++) {
+      const R = px[i * 4], G = px[i * 4 + 1], B = px[i * 4 + 2];
+      const grey = (R + G + B) / 3, k = 255 / Math.max(R, G, B, 1);
+      for (const [j, v] of [[0, R], [1, G], [2, B]]) col[i * 3 + j] = Math.round((grey + (v - grey) * 1.9) * k * 0.9);
+    }
+
+    // glow sprites: one strip of every ramp glyph per colour bucket (4 levels per channel), built lazily
+    const pad = Math.ceil(font * 0.75);
+    const sw = Math.ceil((gx + 2 * pad) * dpr), sh = Math.ceil((gy + 2 * pad) * dpr);
+    const strips = new Map();
+    const strip = (i) => {
+      const q = (v) => Math.round(v / 85);
+      const key = q(col[i * 3]) * 16 + q(col[i * 3 + 1]) * 4 + q(col[i * 3 + 2]);
+      let s = strips.get(key);
+      if (s) return s;
+      const R = (key >> 4) * 85, G = ((key >> 2) & 3) * 85, B = (key & 3) * 85;
+      s = mk(sw * RAMP.length, sh);
+      const t = s.getContext('2d');
+      t.scale(dpr, dpr);
+      t.font = `700 ${font + 1}px ${MONO}`; t.textBaseline = 'middle'; t.textAlign = 'center';
+      for (let k = 1; k < RAMP.length; k++) {
+        const cx = (k * sw + sw / 2) / dpr, cy = sh / 2 / dpr;
+        t.shadowColor = `rgb(${R},${G},${B})`; t.shadowBlur = font * 1.1;
+        t.fillStyle = `rgb(${R},${G},${B})`;
+        t.fillText(RAMP[k], cx, cy); t.fillText(RAMP[k], cx, cy); // second pass thickens the halo
+        t.shadowBlur = 0;
+        t.fillStyle = `rgba(255,${Math.min(255, G + 90)},${Math.min(255, B + 90)},0.4)`; // hot core
+        t.fillText(RAMP[k], cx, cy);
+      }
+      strips.set(key, s);
+      return s;
+    };
+
+    // lit cells + the soft colour wash under them (skipped where canvas filters are unavailable)
+    const cells = [], lit = new Uint8Array(cols * rows);
+    const wash = mk(w, h), wg = wash.getContext('2d');
+    const washTmp = 'filter' in wg ? mk(w, h) : null, tg = washTmp?.getContext('2d');
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < cols; x++) {
-        const c = grid[y][x];
-        if (c === ' ') continue;
-        const i = (y * cols + x) * 4;
-        // local colour, pushed brighter and more saturated so it reads as light
-        let R = px[i], G = px[i + 1], B = px[i + 2];
-        const grey = (R + G + B) / 3, m = Math.max(R, G, B, 1), k = 255 / m;
-        const lift = (v) => Math.max(0, Math.min(255, Math.round((grey + (v - grey) * 1.9) * k * 0.9)));
-        R = lift(R); G = lift(G); B = lift(B);
-        const g = ((x * 73856093) ^ (y * 19349663)) % 10 < 3 ? gb : ga;
+        const lvl = RAMP.indexOf(grid[y][x]);
+        if (lvl <= 0) continue;
+        const i = y * cols + x;
+        lit[i] = 1;
         const cx = (x + 0.5) * gx, cy = (y + 0.5) * gy;
-        g.shadowColor = `rgb(${R},${G},${B})`; g.shadowBlur = font * 1.8;
-        g.fillStyle = `rgb(${R},${G},${B})`;
-        g.fillText(c, cx, cy);
-        g.fillText(c, cx, cy); // second pass thickens the halo
-        g.shadowBlur = 0;
-        g.fillStyle = `rgba(255,${Math.min(255, G + 90)},${Math.min(255, B + 90)},0.4)`; // hot core
-        g.fillText(c, cx, cy);
+        cells.push({ cx, cy, lvl, g: lvl, next: 0, sp: strip(i), w: 0.5 + Math.random() * 1.8, ph: Math.random() * 6.283,
+          d: 0.35 + (cy / cssH) * 0.8 + Math.random() * 0.45 });
+        if (tg) { tg.fillStyle = `rgba(${col[i * 3]},${col[i * 3 + 1]},${col[i * 3 + 2]},${0.25 + 0.4 * lum[i]})`; tg.fillRect((cx - gx) * dpr, (cy - gy * 0.6) * dpr, gx * 2 * dpr, gy * 1.2 * dpr); }
       }
     }
-    for (const L of [la, lb]) { // soft halo: a blurred copy added on top (skipped where canvas filters are unavailable)
-      const t = L.getContext('2d');
-      if (!('filter' in t)) continue;
-      const tmp = mk(w, h), tg = tmp.getContext('2d');
-      tg.filter = `blur(${Math.round(font * 0.9 * dpr)}px)`; tg.drawImage(L, 0, 0);
-      t.globalCompositeOperation = 'lighter'; t.globalAlpha = 0.6; t.drawImage(tmp, 0, 0);
-    }
-    layers.base = base; layers.a = la; layers.b = lb;
+    if (tg) { wg.filter = `blur(${Math.round(font * 1.1 * dpr)}px)`; wg.drawImage(washTmp, 0, 0); }
+    sparks.length = 0;
+    L = { base, wash: tg ? wash : null, cells, lit, cols, rows, gx, gy, sw, sh, strip, cssW, cssH };
     return true;
   }
 
-  const rnd = (t, s) => { const v = Math.sin(t * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const blit = (g, s, k, cx, cy, a) => {
+    if (a <= 0.01) return;
+    g.globalAlpha = a > 1 ? 1 : a;
+    g.drawImage(s, k * L.sw, 0, L.sw, L.sh, Math.round(cx * dpr - L.sw / 2), Math.round(cy * dpr - L.sh / 2), L.sw, L.sh);
+  };
 
   function draw(t = 0) {
-    if (!layers.base) return;
+    if (!L) return;
     const g = canvas.getContext('2d');
+    const anim = !reduced, top = RAMP.length - 1;
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    g.drawImage(layers.base, 0, 0);
+    g.drawImage(L.base, 0, 0);
     g.globalCompositeOperation = 'lighter';
-    let aa = 1, ab = 1;
-    if (!reduced) { // gentle breathing + the odd dip on the sparse layer
-      aa = 0.86 + 0.14 * Math.sin(t * 1.7) * 0.5 + 0.07 * (rnd(Math.floor(t * FPS), 1) - 0.5);
-      ab = 0.7 + 0.3 * rnd(Math.floor(t * FPS), 2) * (rnd(Math.floor(t * 3), 3) > 0.8 ? 0.5 : 1);
+    if (L.wash) { g.globalAlpha = anim ? 0.62 + 0.12 * Math.sin(t * 0.7) : 0.66; g.drawImage(L.wash, 0, 0); }
+
+    const intro = anim && introT0 >= 0 ? t - introT0 : 1e9;
+    const sp = (t % SWEEP_S) / SWEEP_DUR, band = 54, sweepY = sp * (L.cssH + 2 * band) - band, sweep = anim && sp <= 1;
+    const P = anim ? pointer : null, PR = POINTER_R;
+    for (const c of L.cells) {
+      if (!anim) { blit(g, c.sp, c.lvl, c.cx, c.cy, 0.95); continue; }
+      const since = intro - c.d;
+      if (since < 0) continue;
+      if (t >= c.next) { c.g = nextGlyph(c.lvl, top, Math.random()); c.next = t + 0.25 + Math.random() * 2.4; }
+      let a = 0.66 + 0.22 * Math.sin(t * c.w + c.ph) + 0.16 * Math.sin(c.cx * 0.02 + c.cy * 0.007 - t * 1.1), k = c.g, hot = 0;
+      if (since < INTRO_SCRAMBLE) hot = 1 - since / INTRO_SCRAMBLE;
+      if (sweep) { const dd = Math.abs(c.cy - sweepY); if (dd < band) hot = Math.max(hot, (1 - dd / band) * 0.85); }
+      if (P) { const dd = Math.hypot(c.cx - P.x, c.cy - P.y); if (dd < PR) hot = Math.max(hot, 1 - dd / PR); }
+      if (hot > 0) { a += 0.45 * hot; if (Math.random() < hot * 0.7) k = 1 + Math.floor(Math.random() * top); }
+      if (since < 0.3) a *= since / 0.3;
+      blit(g, c.sp, k, c.cx, c.cy, a);
     }
-    g.globalAlpha = aa; g.drawImage(layers.a, 0, 0);
-    g.globalAlpha = ab; g.drawImage(layers.b, 0, 0);
+
+    if (anim) {
+      // pointer: faint glyphs in the dark around it, like a torch over the city
+      if (P) {
+        const x0 = Math.max(0, Math.floor((P.x - PR) / L.gx)), x1 = Math.min(L.cols - 1, Math.ceil((P.x + PR) / L.gx));
+        const y0 = Math.max(0, Math.floor((P.y - PR) / L.gy)), y1 = Math.min(L.rows - 1, Math.ceil((P.y + PR) / L.gy));
+        const f = Math.floor(t * 8);
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const i = y * L.cols + x;
+          if (L.lit[i]) continue;
+          const cx = (x + 0.5) * L.gx, cy = (y + 0.5) * L.gy, k2 = 1 - Math.hypot(cx - P.x, cy - P.y) / PR;
+          if (k2 <= 0) continue;
+          const hsh = ((x * 73856093) ^ (y * 19349663) ^ (f * 83492791)) >>> 0;
+          if (hsh % 3 === 0) continue;
+          blit(g, L.strip(i), 1 + (hsh % 3), cx, cy, 0.6 * k2);
+        }
+      }
+      // sparks: a stray glyph flares up somewhere dark and fades
+      const maxSparks = Math.max(3, Math.round(L.cols * L.rows * 0.006));
+      if (sparks.length < maxSparks && Math.random() < 0.35) {
+        const i = Math.floor(Math.random() * L.cols * L.rows);
+        if (!L.lit[i]) sparks.push({ i, t0: t, life: 0.7 + Math.random() * 1.4, k: 1 + Math.floor(Math.random() * 3) });
+      }
+      for (let n = sparks.length - 1; n >= 0; n--) {
+        const s = sparks[n], age = (t - s.t0) / s.life;
+        if (age >= 1 || age < 0) { sparks.splice(n, 1); continue; }
+        blit(g, L.strip(s.i), s.k, ((s.i % L.cols) + 0.5) * L.gx, (Math.floor(s.i / L.cols) + 0.5) * L.gy, 0.7 * Math.sin(Math.PI * age));
+      }
+    }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   }
 
   function tick(now) {
     raf = 0;
     if (!shouldRun()) return;
+    if (introT0 < 0) introT0 = now / 1000; // first animated frame after login: the city decodes in
     if (now - last >= 1000 / FPS - 2) { last = now; draw(now / 1000); }
     raf = requestAnimationFrame(tick);
   }
-  const shouldRun = () => !reduced && visible && !document.hidden && !shown && !!layers.base && !document.documentElement.classList.contains('desk-login');
+  const shouldRun = () => !reduced && visible && !document.hidden && !shown && !!L && !document.documentElement.classList.contains('desk-login');
   function syncLoop() {
     if (shouldRun()) { if (!raf) raf = requestAnimationFrame(tick); }
     else { cancelAnimationFrame(raf); raf = 0; }
     if (!shown) draw(performance.now() / 1000); // one frame so a paused / reduced-motion panel is never blank
   }
+
+  root.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch') return;
+    const r = root.getBoundingClientRect();
+    pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+  });
+  root.addEventListener('pointerleave', () => { pointer = null; });
 
   function rebuild() { if (build()) syncLoop(); }
 

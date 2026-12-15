@@ -14,3 +14,10 @@ export function toGlyphGrid(lum, cols, rows, ramp = ' .:-=+*#%@') {
   }
   return out;
 }
+
+// Reshuffle step for the animated panel: a cell's glyph wanders one step either side of its own density level, never to blank (0).
+// r: a random number in [0, 1).
+export function nextGlyph(lvl, top, r) {
+  const k = lvl + (r < 1 / 3 ? -1 : r < 2 / 3 ? 0 : 1);
+  return k < 1 ? 1 : k > top ? top : k;
+}
